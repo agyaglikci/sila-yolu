@@ -153,7 +153,7 @@ summary{cursor:pointer;font-weight:600}
     <summary>Data sources</summary>
     <div class="small mute" style="margin-top:6px" id="dsInfo">Charger data is loading…</div>
     <div class="small mute" style="margin-top:6px">Roads: OSRM on OpenStreetMap data (ODbL). Place names: Nominatim. Elevation and forecast: Open-Meteo.
-      Border posts: OpenStreetMap via Overpass, when it answers. Fast chargers are within 1.5 km of the road and checked against the route,
+      Border posts: OpenStreetMap via Overpass, when it answers. Fast chargers in a leg's plan are within 1.5 km of the road and checked against the route; zoom the map in to see every fast charger, on a route or not,
       but the data can be months old, so check a charger's status before you rely on it.</div>
   </details>
 </aside>
@@ -492,11 +492,17 @@ function nearestD(leg,lat,lon){var k=nearestK(leg,lat,lon),p=leg.pts[k];return {
 /* ---- chargers: a static file built from Open Charge Map (tools/build_chargers.py) ----
    Loaded once, indexed in 0.25° cells, and matched to each leg locally: no server has to be
    up for chargers to appear. Live Overpass is only the fallback when the file can't load. */
-var DS=null,DSP=null,GRID={};
+var DS=null,DSP=null,GRID={},ALLF=null;
+// every charger in the file as a plain charger object, for the zoomed-in "all chargers" layer
+function dsCh(i){var c=DS&&DS.chargers[i];if(!c)return null;
+  return {lat:c[0],lon:c[1],dc:true,name:c[2]||c[3]||'fast charger',op:c[3]||'',kw:c[4],pw:c[4]?c[4]+' kW':'',n:c[5]};}
 function cellKey(la,lo){return Math.floor(la*4)+':'+Math.floor(lo*4);}
 function loadDS(){
   if(!DSP)DSP=fetch('chargers-eu.json').then(function(r){if(!r.ok)throw new Error('charger file HTTP '+r.status);return r.json();})
     .then(function(j){GRID={};j.chargers.forEach(function(c){var k=cellKey(c[0],c[1]);(GRID[k]=GRID[k]||[]).push(c);});DS=j;
+      ALLF=FC(j.chargers.map(function(c,i){var big=c[4]>=150,mid=c[4]>=50;
+        return {type:'Feature',properties:{j:i,r:big?6:mid?5:4,c:big?'#0b6b45':'#1f9d6a'},geometry:{type:'Point',coordinates:[c[1],c[0]]}};}));
+      if(MAPOK&&map.getSource('allch'))map.getSource('allch').setData(ALLF);
       var el=$('dsInfo');if(el)el.innerHTML=dsInfo();return j;})
     .catch(function(e){DSP=null;throw e;});
   return DSP;}
@@ -663,7 +669,7 @@ var RASTER={version:8,sources:{osm:{type:'raster',tiles:['https://tile.openstree
   attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'}},
   layers:[{id:'osm',type:'raster',source:'osm'}]};
 var OCM_ATTR='Chargers: <a href="https://openchargemap.org" target="_blank" rel="noopener">Open Charge Map</a> &amp; providers (CC BY 4.0 / CC0)';
-var MAPOK=false,baseDark=null,POP=null,TIP=null,CHG=[],markerHit=0;
+var ALLZ=7,MAPOK=false,baseDark=null,POP=null,TIP=null,CHG=[],markerHit=0;
 var MK={stops:[],haz:[]},VIS={route:true,stops:true,chargers:true,hazards:true};
 var COL={G:{d:'#2f6fb3',n:'#5b3fa0'},B:{d:'#d9822b',n:'#c0392b'}};
 var map=new maplibregl.Map({container:'map',center:[17.5,45.2],zoom:3.2,attributionControl:false,
@@ -698,13 +704,17 @@ map.on('style.load',function(){
   map.addLayer({id:'rings-road',type:'line',source:'rings',filter:['==',['get','kind'],'road'],paint:{'line-color':['get','c'],'line-width':2.5}});
   map.addLayer({id:'rings-crow',type:'line',source:'rings',filter:['==',['get','kind'],'crow'],paint:{'line-color':['get','c'],'line-width':2,'line-dasharray':[2,2]}});
   map.addLayer({id:'route',type:'line',source:'route',layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':['get','c'],'line-width':5,'line-opacity':0.9}});
+  if(!map.getSource('allch'))map.addSource('allch',{type:'geojson',data:ALLF||FC([])});
+  // all chargers, route or not, once zoomed in enough for them to be useful (and cheap to draw)
+  map.addLayer({id:'allch',type:'circle',source:'allch',minzoom:ALLZ,paint:{'circle-radius':['get','r'],'circle-color':['get','c'],
+    'circle-opacity':0.75,'circle-stroke-color':'#ffffff','circle-stroke-width':1,'circle-stroke-opacity':0.75}});
   map.addLayer({id:'chargers',type:'circle',source:'chargers',paint:{'circle-radius':['get','r'],'circle-color':['get','c'],
     'circle-stroke-color':'#ffffff','circle-stroke-width':1.5}});
   map.addLayer({id:'rings-center',type:'circle',source:'rings',filter:['==',['get','kind'],'center'],
     paint:{'circle-radius':5,'circle-color':'#ffffff','circle-stroke-color':'#111111','circle-stroke-width':2}});
   MAPOK=true;applyVis();drawMap();setRings();});
 function applyVis(){
-  if(MAPOK)[['route','route'],['chargers','chargers']].forEach(function(x){if(map.getLayer(x[0]))map.setLayoutProperty(x[0],'visibility',VIS[x[1]]?'visible':'none');});
+  if(MAPOK)[['route','route'],['chargers','chargers'],['allch','chargers']].forEach(function(x){if(map.getLayer(x[0]))map.setLayoutProperty(x[0],'visibility',VIS[x[1]]?'visible':'none');});
   MK.stops.forEach(function(m){m.getElement().style.display=VIS.stops?'':'none';});
   MK.haz.forEach(function(m){m.getElement().style.display=VIS.hazards?'':'none';});}
 function showPopup(lat,lon,content){closePopup();
@@ -718,8 +728,8 @@ function fitTo(points){if(!points.length)return;var bb=new maplibregl.LngLatBoun
 function chLabel(ch){return ch.name+(ch.op?' · '+ch.op:'')+(ch.kw?' · '+ch.kw+' kW':ch.dc===true?' · fast DC':' · power unknown');}
 // a tap within ~10 px of a charger dot counts as a tap on it (dots are small on a phone)
 function chargerAt(pt){if(!MAPOK||!VIS.chargers||!map.getLayer('chargers'))return null;
-  var f=map.queryRenderedFeatures([[pt.x-10,pt.y-10],[pt.x+10,pt.y+10]],{layers:['chargers']}),best=null,bd=1e9;
-  f.forEach(function(x){var ch=CHG[x.properties.i];if(!ch)return;var q=map.project([ch.lon,ch.lat]),d=(q.x-pt.x)*(q.x-pt.x)+(q.y-pt.y)*(q.y-pt.y);
+  var f=map.queryRenderedFeatures([[pt.x-10,pt.y-10],[pt.x+10,pt.y+10]],{layers:map.getLayer('allch')?['chargers','allch']:['chargers']}),best=null,bd=1e9;
+  f.forEach(function(x){var ch=x.layer.id==='allch'?dsCh(x.properties.j):CHG[x.properties.i];if(!ch)return;var q=map.project([ch.lon,ch.lat]),d=(q.x-pt.x)*(q.x-pt.x)+(q.y-pt.y)*(q.y-pt.y);
     if(d<bd){bd=d;best=ch;}});
   return best;}
 map.on('click',function(e){if(Date.now()-markerHit<400)return;
