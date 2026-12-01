@@ -46,6 +46,12 @@ button.pri{background:var(--acc);color:#fff;border-color:var(--acc)}
 .ctl{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;font-size:12px;color:var(--mute)}
 .ctl label{display:flex;align-items:center;gap:4px}
 .ctl input{width:52px;padding:2px 4px}.ctl select{padding:2px 4px}
+.tags{display:flex;flex-wrap:wrap;gap:4px}
+.tag{position:relative;display:inline-flex;align-items:center;gap:0;border:1px solid var(--line);border-radius:12px;padding:1px 8px;cursor:pointer;
+  font-size:12px;color:var(--mute);background:var(--panel);user-select:none}
+.tag input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.tag:has(input:checked){background:var(--acc);border-color:var(--acc);color:#fff}
+.tag:has(input:focus-visible){outline:2px solid var(--acc);outline-offset:1px}
 .st{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;margin-top:5px}
 .st span{white-space:nowrap}
 .mute{color:var(--mute)}
@@ -169,7 +175,20 @@ summary{cursor:pointer;font-weight:600}
    is typed in by hand: if a source does not know it, the page says so.
    ===================================================================== */
 var RATE={'drive-day':[-4,-5],'drive-night':[-5,-7],'kid-duty':[-3,-3],'rest':[1,1],
-          'stop-break':[3,4],'car-sleep':[7,7],'hotel-evening':[0,0.97]};
+          'stop-break':[3,4],'meal':[6,5],'car-sleep':[7,7],'hotel-evening':[0,0.97]};
+/* what a stop is for. A stop can be several at once (charge + meal, border + break); no tags means
+   the car only passes through. Hotel and car sleep both mean the night is spent there, so they exclude each other. */
+var TAGS=[['charge','⚡ charge'],['break','☕ break'],['meal','🍽 meal'],['carsleep','😴 sleep in car'],['hotel','🏨 hotel'],['border','🛂 border']];
+var TAGNAME={};TAGS.forEach(function(t){TAGNAME[t[0]]=t[1];});
+var OLDTYPE={charge:['charge'],break:['break'],via:[],border:['border'],hotel:['hotel'],start:[]};
+function tagsOf(s){if(!s.tags){s.tags=(OLDTYPE[s.type]||[]).slice();if(s.type!=='start')delete s.type;}return s.tags;}
+function has(s,t){return tagsOf(s).indexOf(t)>=0;}
+function tagText(s){var t=tagsOf(s);return t.length?t.map(function(x){return TAGNAME[x]||x;}).join(' + '):'→ pass through';}
+function tagChips(tags,attrs){return '<span class="tags">'+TAGS.map(function(t){
+  return '<label class="tag"><input type="checkbox" '+attrs+' data-t="'+t[0]+'"'+(tags.indexOf(t[0])>=0?' checked':'')+'>'+t[1]+'</label>';}).join('')+'</span>';}
+function toggleTag(tags,t,on){var i=tags.indexOf(t);if(on&&i<0)tags.push(t);if(!on&&i>=0)tags.splice(i,1);
+  if(on&&t==='hotel')toggleTag(tags,'carsleep',false);if(on&&t==='carsleep')toggleTag(tags,'hotel',false);
+  tags.sort(function(a,b){return TAGS.findIndex(function(x){return x[0]===a;})-TAGS.findIndex(function(x){return x[0]===b;});});return tags;}
 var NAME={G:'Driver A',B:'Driver B'},KID='Kid';
 function syncNames(){NAME.G=($('nA').value||'').trim()||'Driver A';NAME.B=($('nB').value||'').trim()||'Driver B';KID=($('nK').value||'').trim()||'Kid';}
 var TZ={de:'Europe/Berlin',at:'Europe/Vienna',si:'Europe/Ljubljana',hr:'Europe/Zagreb',rs:'Europe/Belgrade',hu:'Europe/Budapest',
@@ -260,38 +279,63 @@ function nightHours(t0,t1,C){var n=0;for(var t=t0;t<t1;t+=6e5){var h=hod(t);if(h
 function nextWake(t,C){var d=new Date(t);d.setHours(Math.floor(C.wake),Math.round((C.wake%1)*60),0,0);
   if(d.getTime()<=t)d.setDate(d.getDate()+1);return d.getTime();}
 
+/* A stop runs in this order: the border queue first (in the car, someone at the wheel), then the rest of
+   the stop. A night stop (hotel or sleep in the car) takes the rest; otherwise charging, a break and a meal
+   overlap, so the stop lasts as long as the longest of them. `dur`, when set, is the whole stop. */
 function stopSim(arr,stop,nextDrv,C){
-  var s=clone(arr),info={},h=0,lat=stop.lat,lon=stop.lon;
-  if(stop.type==='via'){s.drv=nextDrv;return {s:s,h:0,info:info};}
-  if(stop.type==='hotel'){
-    var ah=hod(s.t),daytime=ah>=C.wake+1&&ah<C.bed-3;
-    h=stop.dur?stop.dur/60:(daytime?8:(nextWake(s.t,C)+75*6e4-s.t)/3.6e6);
-    var t1=s.t+h*3.6e6,nightH=nightHours(s.t,t1,C);
-    info.nightH=nightH; info.night=nightH>=6;
-    if(info.night){s.G=[88,90];s.B=[88,90];s.K=[95,95];}
-    else{ // a daytime room: the kid is up for most of it, so you take turns
-      var n=Math.max(1,Math.round(h*12)),dt=h/n;
-      for(var j=0;j<n;j++){var tm=s.t+j*dt*3.6e6,asl=kidAsleep(tm,C),first=j<n/2;
-        s.G=adv(s.G,asl||first?'car-sleep':'kid-duty',dt);s.B=adv(s.B,asl||!first?'car-sleep':'kid-duty',dt);
-        s.K=kadv(s.K,asl?'asleep':'stop-play',dt);}}
-    if(stop.chargeTo>0)s.soc=Math.max(s.soc,stop.chargeTo);
-    s.t=t1;s.seat=0;s.cont=0;s.drv=nextDrv;return {s:s,h:h,info:info};}
-  if(stop.type==='border'){
-    h=(stop.dur||45)/60;var n2=Math.max(1,Math.round(h*12)),dt2=h/n2,d=s.drv;
-    for(var j2=0;j2<n2;j2++){var tm2=s.t+(j2+.5)*dt2*3.6e6,asl2=kidAsleep(tm2,C),da=isDark(lat,lon,tm2)?'drive-night':'drive-day',
-        pa=asl2?'car-sleep':'kid-duty';
-      if(d==='G'){s.G=adv(s.G,da,dt2);s.B=adv(s.B,pa,dt2);}else{s.B=adv(s.B,da,dt2);s.G=adv(s.G,pa,dt2);}
-      s.K=kadv(s.K,asl2?'asleep':'awake-car',dt2);s.seat=asl2?0:s.seat+dt2;s.cont+=dt2;}
-    s.t+=h*3.6e6;s.drv=nextDrv;if(nextDrv!==d)s.cont=0;return {s:s,h:h,info:info};}
-  // charge or break
-  var target=stop.type==='charge'?(stop.chargeTo||C.chTo):0,need=target>s.soc?chargeH(s.soc,target,C):0;
-  h=stop.dur?stop.dur/60:(need>0?Math.max(.25,need+5/60):20/60);
-  if(need>0){s.soc=socAfter(s.soc,Math.max(0,h-5/60),target,C);info.charged=[arr.soc,s.soc];}
-  var n3=Math.max(1,Math.round(h*12)),dt3=h/n3,other=nextDrv==='G'?'B':'G';
-  for(var j3=0;j3<n3;j3++){var tm3=s.t+(j3+.5)*dt3*3.6e6,asl3=kidAsleep(tm3,C),ka=asl3?'car-sleep':'kid-duty';
-    if(nextDrv==='G'){s.G=adv(s.G,'stop-break',dt3);s.B=adv(s.B,ka,dt3);}else{s.B=adv(s.B,'stop-break',dt3);s.G=adv(s.G,ka,dt3);}
-    s.K=kadv(s.K,asl3?'asleep':'stop-play',dt3);if(!asl3)s.seat=0;}
-  s.t+=h*3.6e6;if(h>=.25)s.cont=0;s.drv=nextDrv;return {s:s,h:h,info:info};}
+  var s=clone(arr),info={},h=0,tg=tagsOf(stop),left=stop.dur?stop.dur/60:null,d=s.drv;
+  if(!tg.length){s.drv=nextDrv;return {s:s,h:0,info:info};}
+  if(has(stop,'border')){var rest=tg.length>1,bh=left==null?.75:rest?Math.min(.75,left):left;
+    borderQueue(s,bh,stop,C);h+=bh;if(left!=null)left=Math.max(0,left-bh);
+    if(!rest||left===0){s.drv=nextDrv;if(nextDrv!==d)s.cont=0;return {s:s,h:h,info:info};}}
+  var target=has(stop,'charge')||has(stop,'hotel')?(stop.chargeTo||(has(stop,'charge')?C.chTo:0)):0,soc0=s.soc;
+  if(has(stop,'hotel'))h+=hotelStay(s,left,C,info);
+  else if(has(stop,'carsleep'))h+=carSleep(s,left,C,info);
+  else h+=shortStop(s,left,stop,target,nextDrv,C);
+  // charging runs alongside whatever else happens here (overnight at a hotel it simply completes)
+  if(target>soc0){var hc=h-(has(stop,'border')?Math.min(.75,h):0);
+    s.soc=has(stop,'hotel')?Math.max(soc0,target):socAfter(soc0,Math.max(0,hc-5/60),target,C);
+    if(s.soc>soc0+.5)info.charged=[soc0,s.soc];}
+  s.drv=nextDrv;return {s:s,h:h,info:info};}
+function borderQueue(s,h,stop,C){
+  var n=Math.max(1,Math.round(h*12)),dt=h/n,d=s.drv;
+  for(var j=0;j<n;j++){var tm=s.t+(j+.5)*dt*3.6e6,asl=kidAsleep(tm,C),da=isDark(stop.lat,stop.lon,tm)?'drive-night':'drive-day',
+      pa=asl?'car-sleep':'kid-duty';
+    if(d==='G'){s.G=adv(s.G,da,dt);s.B=adv(s.B,pa,dt);}else{s.B=adv(s.B,da,dt);s.G=adv(s.G,pa,dt);}
+    s.K=kadv(s.K,asl?'asleep':'awake-car',dt);s.seat=asl?0:s.seat+dt;s.cont+=dt;}
+  s.t+=h*3.6e6;}
+function hotelStay(s,left,C,info){
+  var ah=hod(s.t),daytime=ah>=C.wake+1&&ah<C.bed-3;
+  var h=left!=null?left:(daytime?8:(nextWake(s.t,C)+75*6e4-s.t)/3.6e6);
+  var t1=s.t+h*3.6e6,nightH=nightHours(s.t,t1,C);
+  info.nightH=nightH;info.night=nightH>=6;
+  if(info.night){s.G=[88,90];s.B=[88,90];s.K=[95,95];}
+  else{ // a daytime room: the kid is up for most of it, so you take turns
+    var n=Math.max(1,Math.round(h*12)),dt=h/n;
+    for(var j=0;j<n;j++){var tm=s.t+j*dt*3.6e6,asl=kidAsleep(tm,C),first=j<n/2;
+      s.G=adv(s.G,asl||first?'car-sleep':'kid-duty',dt);s.B=adv(s.B,asl||!first?'car-sleep':'kid-duty',dt);
+      s.K=kadv(s.K,asl?'asleep':'stop-play',dt);}}
+  s.t=t1;s.seat=0;s.cont=0;return h;}
+/* sleeping in the car: reclined seats, so it never gets you past ~75%. At night it lasts until the kid's
+   wake-up time (at most 9 h); in the day it is a 90-minute nap. While the kid is awake, one adult minds them. */
+function carSleep(s,left,C,info){
+  var ah=hod(s.t),night=ah>=C.bed-1||ah<C.wake;
+  var h=left!=null?left:night?Math.min(9,(nextWake(s.t,C)-s.t)/3.6e6):1.5;
+  var n=Math.max(1,Math.round(h*12)),dt=h/n,turn=0;
+  for(var j=0;j<n;j++){var tm=s.t+(j+.5)*dt*3.6e6,asl=kidAsleep(tm,C);
+    if(asl){s.G=adv(s.G,'car-sleep',dt);s.B=adv(s.B,'car-sleep',dt);}
+    else{turn++;var g=(turn%24)<12;s.G=adv(s.G,g?'kid-duty':'car-sleep',dt);s.B=adv(s.B,g?'car-sleep':'kid-duty',dt);}
+    s.K=kadv(s.K,asl?'asleep':'stop-play',dt);}
+  info.carSleep=true;info.nightH=nightHours(s.t,s.t+h*3.6e6,C);
+  s.t+=h*3.6e6;s.seat=0;s.cont=0;return h;}
+function shortStop(s,left,stop,target,nextDrv,C){
+  var need=target>s.soc?chargeH(s.soc,target,C):0,meal=has(stop,'meal');
+  var h=left!=null?left:Math.max(need>0?Math.max(.25,need+5/60):0,meal?50/60:0,has(stop,'break')?20/60:0,need>0?0:10/60);
+  var n=Math.max(1,Math.round(h*12)),dt=h/n,act=meal?'meal':'stop-break';
+  for(var j=0;j<n;j++){var tm=s.t+(j+.5)*dt*3.6e6,asl=kidAsleep(tm,C),ka=asl?'car-sleep':'kid-duty';
+    if(nextDrv==='G'){s.G=adv(s.G,act,dt);s.B=adv(s.B,meal&&!asl?act:ka,dt);}else{s.B=adv(s.B,act,dt);s.G=adv(s.G,meal&&!asl?act:ka,dt);}
+    s.K=kadv(s.K,asl?'asleep':'stop-play',dt);if(!asl)s.seat=0;}
+  s.t+=h*3.6e6;if(h>=.25)s.cont=0;return h;}
 
 function chooseDriver(s,stop,leg,C,stopH){
   if(stop.drv==='G'||stop.drv==='B')return stop.drv;
@@ -335,11 +379,11 @@ function hazards(i,C){
       (minSoc<0?' and runs out before '+esc(B.name)+'.':'.')+
       (leg.chargers?(last?' Last fast charger before then: '+esc(last.name)+' (km '+Math.round(last.k)+(last.kw?', '+last.kw+' kW':'')+').':' The charger data has no fast charger before then.'):(leg.chargersErr?' (The charger search failed, so retry it.)':' (Charger search still running.)')),resK);
   }else if(S.arr.soc<C.res+8)add('med','Arrives with only '+pct(S.arr.soc)+' battery. A detour or queue eats the margin.',leg.km);
-  if((B.type==='charge'||(B.type==='hotel'&&B.chargeTo>0))&&leg.chargers){
+  if((has(B,'charge')||(has(B,'hotel')&&B.chargeTo>0))&&leg.chargers){
     var near=null;(leg.chargers||[]).forEach(function(c){var d=hav(c.lat,c.lon,B.lat,B.lon);if(d<0.8&&(!near||d<near.d))near={c:c,d:d};});
     if(!near)add('high','No fast charger is listed within 800 m of this stop. Tap a green charger dot on the map to put the stop on a real station.',leg.km);
-    else if(near.c.dc!==true&&B.type==='charge')add('med','The charger here ('+esc(near.c.name)+') isn\'t tagged as fast DC. Check PlugShare first.',leg.km);
-    else if(B.type==='charge'&&near.c.kw&&near.c.kw<100)add('info','The charger here ('+esc(near.c.name)+') tops out at '+near.c.kw+' kW. Charging takes longer than your '+cfg().kw+' kW setting assumes.',leg.km);}
+    else if(near.c.dc!==true&&has(B,'charge'))add('med','The charger here ('+esc(near.c.name)+') isn\'t tagged as fast DC. Check PlugShare first.',leg.km);
+    else if(has(B,'charge')&&near.c.kw&&near.c.kw<100)add('info','The charger here ('+esc(near.c.name)+') tops out at '+near.c.kw+' kW. Charging takes longer than your '+cfg().kw+' kW setting assumes.',leg.km);}
   // crew
   var fk=null,ak=null,both=false;
   sm.forEach(function(x){if(fk===null&&x.dm<C.floor){fk=x;both=x.pm<C.floor;}if(ak===null&&x.dm<C.abort)ak=x;});
@@ -364,11 +408,11 @@ function hazards(i,C){
   var bs=leg.borders||[],ccA=A.cc,ccB=B.cc;
   if(bs.length){bs.forEach(function(b){
     var ext=!(SCHENGEN[ccA]&&SCHENGEN[ccB]);
-    var budget=B.type==='border'&&hav(b.lat,b.lon,B.lat,B.lon)<5;
+    var budget=has(B,'border')&&hav(b.lat,b.lon,B.lat,B.lon)<5;
     if(ext&&!budget)add('med','Crosses the border at '+esc(b.name)+' (km '+Math.round(b.k)+') with no queue time planned. Add a border stop there.',b.k);
     else if(!ext)add('info','Passes the '+esc(b.name)+' border post at km '+Math.round(b.k)+' (inside Schengen, usually no check).',b.k);});}
   else if(ccA&&ccB&&ccA!==ccB){var ext2=!(SCHENGEN[ccA]&&SCHENGEN[ccB]);
-    add(ext2&&B.type!=='border'?'med':'info','Crosses from '+ccA.toUpperCase()+' to '+ccB.toUpperCase()+
+    add(ext2&&!has(B,'border')?'med':'info','Crosses from '+ccA.toUpperCase()+' to '+ccB.toUpperCase()+
       (ext2?'. That\'s a checked border, and no queue time is planned.':' (inside Schengen).'),null);}
   // terrain + weather
   if(leg.elev&&leg.elev.length){var mx=leg.elev.reduce(function(a,b){return b.h>a.h?b:a;});
@@ -380,9 +424,9 @@ function hazards(i,C){
     else if(w.temp<=0&&w.prec>0.1)add('high','Freezing rain or black ice risk near km '+Math.round(w.k)+' ('+Math.round(w.temp)+' °C with precipitation).',w.k);
     else if(w.temp<=-5)add('info',Math.round(w.temp)+' °C near km '+Math.round(w.k)+'. Expect more consumption than your winter figure.',w.k);});}
   // hotel placement
-  if(B.type==='hotel'&&B._info&&!B._info.night)add('high','This hotel stay falls in the daytime ('+dur(B._info.nightH||0)+
+  if(has(B,'hotel')&&B._info&&!B._info.night)add('high','This hotel stay falls in the daytime ('+dur(B._info.nightH||0)+
     ' of '+KID+'\'s night inside it). You won\'t get a real night\'s sleep. The model only resets you on a night stay.',leg.km);
-  if(A.type==='via'&&i>0&&A._arr&&A._arr.drv!==drv)add('med','The driver changes at a pass-through point. Make it a real stop.',0);
+  if(!tagsOf(A).length&&i>0&&A._arr&&A._arr.drv!==drv)add('med','The driver changes at a pass-through point. Make it a real stop.',0);
   var rank={high:0,med:1,info:2};hz.sort(function(a,b){return rank[a.sev]-rank[b.sev];});
   return hz;}
 
@@ -612,7 +656,7 @@ function facts(key){
   if(fast.length>14){var keep=[],stp=fast.length/14;for(var q=0;q<14;q++)keep.push(fast[Math.floor(q*stp)]);fast=keep;}
   var dest=null;(leg.chargers||[]).forEach(function(c){var d=hav(c.lat,c.lon,B.lat,B.lon);if(d<0.8&&(!dest||d<dest.d))dest={name:c.name,dc:c.dc,d:d};});
   var mx=leg.elev&&leg.elev.length?leg.elev.reduce(function(a,b){return b.h>a.h?b:a;}):null;
-  return {leg:{number:i+1,from:A.name,to:B.name,destination_stop_type:B.type,km:Math.round(leg.km),drive_time:dur(leg.durH),
+  return {leg:{number:i+1,from:A.name,to:B.name,destination_stop_type:tagText(B),km:Math.round(leg.km),drive_time:dur(leg.durH),
       depart:fmt(S.dep.t),arrive:fmt(S.arr.t),driver:NAME[drv],passenger:NAME[oth],countries:[A.cc,B.cc],
       dark_hours:+(sm.filter(function(s){return s.dark;}).length*leg.durH/sm.length).toFixed(1),
       highest_point_m:mx?Math.round(mx.h):'unknown',highest_point_km:mx?mx.k:null,
@@ -748,14 +792,17 @@ function openAdd(latlng,ch){
   if(!T.stops.length){div.innerHTML=(head?head+'<br>':'')+'<b>Start here?</b><div class="row"><button class="pri" data-a="start">Set as start</button></div>';}
   else{var n=T.stops.length+1;
     div.innerHTML=(head||'<b>Stop '+n+'</b> <span class="mute">'+lat.toFixed(3)+', '+lon.toFixed(3)+'</span>')+
-    '<div class="row"><select data-k="type"><option value="charge">⚡ charge</option><option value="break">☕ break / meal</option>'+
-    '<option value="via">→ pass through</option><option value="border">🛂 border</option><option value="hotel">🏨 hotel</option></select>'+
-    '<button class="pri" data-a="add">Add as next stop</button></div>'+
+    '<div style="margin:6px 0 2px">'+tagChips(ch?['charge']:['break'],'data-k="tag"')+'</div>'+
+    '<div class="row"><button class="pri" data-a="add">Add as next stop</button><span class="small mute">none ticked: pass through</span></div>'+
     '<div class="row"><button data-a="range">◎ How far from here?</button></div>'+
     '<div class="small mute" style="margin-top:4px">Range shows how far you could still go if you drove here next.</div>';}
+  div.addEventListener('change',function(ev){var t=ev.target;if(t.getAttribute('data-k')!=='tag')return;
+    var tags=[].map.call(div.querySelectorAll('[data-k=tag]:checked'),function(x){return x.getAttribute('data-t');});
+    toggleTag(tags,t.getAttribute('data-t'),t.checked);
+    [].forEach.call(div.querySelectorAll('[data-k=tag]'),function(x){x.checked=tags.indexOf(x.getAttribute('data-t'))>=0;});});
   div.addEventListener('click',function(ev){var a=ev.target.getAttribute('data-a');if(!a)return;
-    if(a==='start'){addStop(lat,lon,'start',ch&&ch.name);closePopup();}
-    if(a==='add'){addStop(lat,lon,div.querySelector('[data-k=type]').value,ch&&ch.name);closePopup();}
+    if(a==='start'){addStop(lat,lon,null,ch&&ch.name);closePopup();}
+    if(a==='add'){addStop(lat,lon,[].map.call(div.querySelectorAll('[data-k=tag]:checked'),function(x){return x.getAttribute('data-t');}),ch&&ch.name);closePopup();}
     if(a==='range'){closePopup();rangeVia(lat,lon);}});
   showPopup(lat,lon,div);}
 
@@ -767,9 +814,11 @@ function rangeVia(lat,lon){
     drawRange(lat,lon,d.end,'here, if you drive here next ('+Math.round(r.km)+' km, arrive '+fmt(d.end.t)+')',r.km/leg.durH);})
   .catch(function(){alert('Could not route to that point.');});}
 
-function addStop(lat,lon,type,name){
-  var C=cfg(),s={id:SEQ++,lat:lat,lon:lon,name:name||(type==='start'?'Start':'Stop '+(T.stops.length+1)),cc:'',type:type,
-    dur:null,chargeTo:type==='charge'?C.chTo:0,drv:'auto'};
+// tags: what the stop is for; null for the start (the first stop is always the start)
+function addStop(lat,lon,tags,name){
+  var C=cfg(),start=!T.stops.length,s={id:SEQ++,lat:lat,lon:lon,name:name||(start?'Start':'Stop '+(T.stops.length+1)),cc:'',
+    tags:start?[]:(tags||[]),dur:null,chargeTo:tags&&tags.indexOf('charge')>=0?C.chTo:0,drv:'auto'};
+  if(start)s.type='start';
   T.stops.push(s);reverse(lat,lon).then(function(g){if(g.name&&!name)s.name=g.name;s.cc=g.cc;recompute();render();save();})
     .catch(function(){});
   ensureLegs();recompute();render();save();}
@@ -812,21 +861,21 @@ function stateLine(s,C){if(!s)return '';
 function render(){
   var C=cfg(),h='';
   T.stops.forEach(function(s,i){
-    var arr=s._arr,dep=s._dep,typeSel=i===0?'<span class="mute">start</span>':
-      '<select data-i="'+i+'" data-f="type">'+['charge','break','via','border','hotel'].map(function(t){
-        return '<option value="'+t+'"'+(s.type===t?' selected':'')+'>'+{charge:'⚡ charge',break:'☕ break',via:'→ pass',border:'🛂 border',hotel:'🏨 hotel'}[t]+'</option>';}).join('')+'</select>';
+    var arr=s._arr,dep=s._dep,tg=tagsOf(s),typeSel=i===0?'<span class="mute">start</span>':
+      tagChips(tg,'data-i="'+i+'" data-f="tag"')+(tg.length?'':'<span class="mute">→ pass through</span>');
     h+='<div class="card stop" data-si="'+i+'"><div class="hd"><span class="num" draggable="true" title="Drag to reorder">'+(i+1)+'</span><span class="nm" title="'+esc(s.name)+'">'+esc(s.name)+
       (s.cc?' <span class="mute small">'+s.cc.toUpperCase()+'</span>':'')+'</span><button data-i="'+i+'" data-a="rng" title="How far from here?">◎</button>'+
       '<button data-i="'+i+'" data-a="del" title="Remove this stop">✕</button>'+'</div>';
     if(arr)h+='<div class="st"><span class="mute">arrive '+fmt(arr.t)+fmtLocal(arr.t,s.cc)+'</span>'+stateLine(arr,C)+'</div>';
     h+='<div class="ctl">'+typeSel+
-      (i>0&&s.type!=='via'?'<label>min <input data-i="'+i+'" data-f="dur" type="number" placeholder="'+(s._h?Math.round(s._h*60):'auto')+'" value="'+(s.dur||'')+'"></label>':'')+
-      ((s.type==='charge'||s.type==='hotel')?'<label>to % <input data-i="'+i+'" data-f="chargeTo" type="number" value="'+(s.chargeTo||'')+'" placeholder="0"></label>':'')+
+      (i>0&&tg.length?'<label title="Whole stop, border queue included. Empty: worked out from what the stop is for.">min <input data-i="'+i+'" data-f="dur" type="number" placeholder="'+(s._h?Math.round(s._h*60):'auto')+'" value="'+(s.dur||'')+'"></label>':'')+
+      ((has(s,'charge')||has(s,'hotel'))?'<label>to % <input data-i="'+i+'" data-f="chargeTo" type="number" value="'+(s.chargeTo||'')+'" placeholder="0"></label>':'')+
       (i<T.stops.length-1?'<label>next driver <select data-i="'+i+'" data-f="drv">'+['auto','G','B'].map(function(d){
         return '<option value="'+d+'"'+(s.drv===d?' selected':'')+'>'+(d==='auto'?'auto':NAME[d])+'</option>';}).join('')+'</select></label>':'')+'</div>';
-    if(dep&&i>0&&s.type!=='via'&&s._h)h+='<div class="st"><span class="mute">leave '+fmt(dep.t)+' · '+dur(s._h)+'</span>'+
+    if(dep&&i>0&&tg.length&&s._h)h+='<div class="st"><span class="mute">leave '+fmt(dep.t)+' · '+dur(s._h)+'</span>'+
       (s._info&&s._info.charged?'<span>⚡ '+pct(s._info.charged[0])+' → '+pct(s._info.charged[1])+'</span>':'')+
-      (s.type==='hotel'&&s._info?(s._info.night?'<span class="good">night stay, reset</span>':'<span class="bad">daytime stay, no reset</span>'):'')+'</div>';
+      (has(s,'hotel')&&s._info?(s._info.night?'<span class="good">night stay, reset</span>':'<span class="bad">daytime stay, no reset</span>'):'')+
+      (has(s,'carsleep')&&s._info?'<span class="'+(s._info.nightH>=4?'warn':'mute')+'">car sleep, partial rest (to ~75%)</span>':'')+'</div>';
     h+='</div>';
     if(i<T.stops.length-1){var leg=legOf(i);h+=legCard(leg,i,C);}});
   if(!T.stops.length)h='<div class="hint">Click the map to set the start, or search for it above.</div>';
@@ -866,7 +915,8 @@ function summary(C){
 
 $('list').addEventListener('change',function(e){var t=e.target,i=+t.getAttribute('data-i'),f=t.getAttribute('data-f');if(!f)return;
   var s=T.stops[i];if(f==='dur'||f==='chargeTo'){var v=parseFloat(t.value);s[f]=isNaN(v)?(f==='dur'?null:0):v;}
-  else{s[f]=t.value;if(f==='type'&&t.value==='charge'&&!s.chargeTo)s.chargeTo=cfg().chTo;}
+  else if(f==='tag'){var tg=t.getAttribute('data-t');toggleTag(tagsOf(s),tg,t.checked);if(tg==='charge'&&t.checked&&!s.chargeTo)s.chargeTo=cfg().chTo;}
+  else s[f]=t.value;
   recompute();render();save();});
 $('list').addEventListener('click',function(e){var t=e.target,a=t.getAttribute('data-a');if(!a)return;
   if(a==='brief')brief(t.getAttribute('data-k'));
@@ -895,7 +945,7 @@ $('list').addEventListener('drop',function(e){if(DRAG===null)return;e.preventDef
   var d=dropTarget(e.clientY),from=DRAG;DRAG=null;dropMarks();if(!d)return;
   var to=d.i+(d.after?1:0);if(to>from)to--;if(to===from){render();return;}
   moveStop(from,to);});
-function fixTypes(){T.stops.forEach(function(x,i){if(i===0)x.type='start';else if(x.type==='start')x.type='break';});}
+function fixTypes(){T.stops.forEach(function(x,i){tagsOf(x);if(i===0)x.type='start';else if(x.type==='start'){delete x.type;if(!x.tags.length)x.tags=['break'];}});}
 function removeStop(i){if(!T.stops[i])return;T.stops.splice(i,1);fixTypes();closePopup();ensureLegs();recompute();render();save();}
 function moveStop(from,to){var s=T.stops.splice(from,1)[0];T.stops.splice(to,0,s);
   fixTypes(); // the first stop is always the start; a former start dropped mid-trip becomes a break
@@ -917,7 +967,7 @@ function search(){var q=$('q').value.trim();if(!q)return;$('qres').innerHTML='<s
     $('qres').innerHTML=r.map(function(x,i){return '<div data-n="'+i+'">'+esc(x.display_name)+'</div>';}).join('');
     $('qres').onclick=function(e){var n=e.target.getAttribute('data-n');if(n==null)return;var x=r[+n],lat=+x.lat,lon=+x.lon;
       $('qres').innerHTML='';$('q').value='';map.jumpTo({center:[lon,lat],zoom:Math.max(map.getZoom(),9)});
-      if(!T.stops.length)addStop(lat,lon,'start');else{openAdd({lat:lat,lng:lon},null);}};})
+      if(!T.stops.length)addStop(lat,lon,null);else{openAdd({lat:lat,lng:lon},null);}};})
   .catch(function(){$('qres').innerHTML='<span class="bad small">Search service didn\'t answer.</span>';});}
 
 /* settings */
@@ -930,10 +980,10 @@ function snapshot(){var set={};SET.forEach(function(id){set[id]=$(id).value;});s
   var legs={};Object.keys(CACHE).forEach(function(k){var l=CACHE[k];if(l.status!=='ok')return;
     legs[k]={key:k,status:'ok',km:l.km,osrmH:l.osrmH,pts:l.pts.map(function(p){return [+p[0].toFixed(4),+p[1].toFixed(4)];}),borders:l.borders,
       elev:l.elev,wx:l.wx,agent:l.agent&&l.agent.state==='done'?{state:'done',text:l.agent.text,sig:l.agent.sig,model:l.agent.model}:null};});
-  return {v:1,settings:set,stops:T.stops.map(function(s){return {id:s.id,lat:s.lat,lon:s.lon,name:s.name,cc:s.cc,type:s.type,dur:s.dur,chargeTo:s.chargeTo,drv:s.drv};}),legs:legs};}
+  return {v:1,settings:set,stops:T.stops.map(function(s){return {id:s.id,lat:s.lat,lon:s.lon,name:s.name,cc:s.cc,type:s.type,tags:tagsOf(s).slice(),dur:s.dur,chargeTo:s.chargeTo,drv:s.drv};}),legs:legs};}
 function restore(j){if(!j||!j.stops)throw new Error('bad');
   Object.keys(j.settings||{}).forEach(function(id){if(!$(id))return;if(id==='aAuto')$(id).checked=!!j.settings[id];else $(id).value=j.settings[id];});
-  T.stops=j.stops;SEQ=1+T.stops.reduce(function(a,s){return Math.max(a,s.id||0);},0);CACHE={};
+  T.stops=j.stops;T.stops.forEach(tagsOf);SEQ=1+T.stops.reduce(function(a,s){return Math.max(a,s.id||0);},0);CACHE={};
   Object.keys(j.legs||{}).forEach(function(k){var l=j.legs[k];delete l.chargers;delete l.chargersErr;delete l._busy;CACHE[k]=l;});}
 function save(){try{var s=snapshot();localStorage.setItem(STORE,JSON.stringify(s));
   if($('aRem').checked)localStorage.setItem(STORE+'.key',$('aKey').value);else localStorage.removeItem(STORE+'.key');}catch(e){}}
