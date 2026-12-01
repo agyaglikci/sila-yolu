@@ -75,6 +75,12 @@ summary{cursor:pointer;font-weight:600}
 .rng{font-size:12.5px;line-height:1.45}
 .rng .k{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
 .lbl{background:var(--ink);color:var(--panel);border-radius:11px;font:600 11px/20px system-ui;text-align:center;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.ref{color:var(--acc);text-decoration:underline dotted;text-underline-offset:2px;cursor:pointer}
+.ref:hover{text-decoration-style:solid}
+.spot{width:22px;height:22px;border-radius:50%;border:3px solid #e0245e;background:rgba(224,36,94,.25);pointer-events:none;
+  animation:spot 1.2s ease-out infinite}
+@keyframes spot{0%{box-shadow:0 0 0 0 rgba(224,36,94,.7)}100%{box-shadow:0 0 0 22px rgba(224,36,94,0)}}
+@media (prefers-reduced-motion:reduce){.spot{animation:none}}
 .hzicon{font-size:15px;line-height:16px;text-align:center;filter:drop-shadow(0 1px 1px rgba(0,0,0,.5))}
 .small{font-size:11.5px}
 /* MapLibre's popups and controls are white with dark text whatever the theme; make them follow
@@ -898,11 +904,40 @@ function legCard(leg,i,C){
     (stale?' · <span class="warn">the plan changed since this was written</span>':'')+'</span><button data-k="'+leg.key+'" data-a="brief">'+
     (a&&a.state==='run'?'…':a&&a.text?'↻ brief again':'brief')+'</button></div>'+
     (a?(a.state==='nokey'?'<span class="mute">Add an API key under "Hazard agent" below to get a written briefing.</span>':
-       a.state==='err'?'<span class="bad">'+esc(a.err)+'</span>':esc(a.text||'thinking…')):'<span class="mute">Not briefed yet.</span>')+'</div></div>';
+       a.state==='err'?'<span class="bad">'+esc(a.err)+'</span>':linkRefs(leg,a.text||'thinking…')):'<span class="mute">Not briefed yet.</span>')+'</div></div>';
   return h;}
 function cssId(k){return k.replace(/[^0-9a-z]/gi,'_');}
 function paintAgent(k){var el=document.getElementById('ag-'+cssId(k));if(!el){return;}
-  var leg=CACHE[k],head=el.querySelector('.ah');el.textContent='';if(head)el.appendChild(head);el.appendChild(document.createTextNode(leg.agent.text));}
+  var leg=CACHE[k],head=el.querySelector('.ah');el.textContent='';if(head)el.appendChild(head);
+  var body=document.createElement('span');body.innerHTML=linkRefs(leg,leg.agent.text);el.appendChild(body);}
+/* the briefing names chargers, border posts and stops, and gives "km 123" positions on the leg: turn each
+   into a link that shows the spot on the map. Only names the page itself knows are linked. */
+function reEsc(x){return x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');}
+function legRefs(leg){
+  if(leg._refs&&leg._refs.n===(leg.chargers||[]).length+T.stops.length)return leg._refs;
+  var by={};function put(name,lat,lon,lbl){name=(name||'').trim();if(name.length<4||by[name.toLowerCase()])return;
+    by[name.toLowerCase()]={lat:lat,lon:lon,lbl:lbl||name};}
+  T.stops.forEach(function(s,i){put(s.name,s.lat,s.lon,'Stop '+(i+1)+': '+s.name);});
+  (leg.borders||[]).forEach(function(b){var p=posAt(leg,b.k);if(p)put(b.name,p[0],p[1],'Border: '+b.name);});
+  (leg.chargers||[]).forEach(function(c){put(c.name,c.lat,c.lon,chLabel(c));});
+  var names=Object.keys(by).sort(function(a,b){return b.length-a.length;}).map(function(n){return reEsc(esc(n));});
+  var re=new RegExp('('+(names.length?names.join('|')+'|':'')+'\\bkm\\s*~?\\s*(\\d{1,4}(?:[.,]\\d+)?))','gi');
+  return leg._refs={n:(leg.chargers||[]).length+T.stops.length,by:by,re:re};}
+function linkRefs(leg,text){var t=esc(text);if(!leg||!leg.pts)return t;var R=legRefs(leg);
+  return t.replace(R.re,function(m,all,km){var lat,lon,lbl;
+    if(km!=null){var k=parseFloat(km.replace(',','.'));if(!(k<=leg.km+1))return m;var p=posAt(leg,k);if(!p)return m;
+      lat=p[0];lon=p[1];lbl='km '+Math.round(k)+' of this leg';}
+    else{var r=R.by[m.replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').toLowerCase()];if(!r)return m;lat=r.lat;lon=r.lon;lbl=r.lbl;}
+    return '<a href="#" class="ref" data-a="goto" data-lat="'+lat+'" data-lon="'+lon+'" data-lbl="'+esc(lbl)+'" title="Show on map">'+m+'</a>';});}
+var SPOT=null;
+function showSpot(lat,lon,lbl){
+  if(SPOT){SPOT.remove();SPOT=null;}
+  var el=document.createElement('div');el.className='spot';
+  SPOT=new maplibregl.Marker({element:el}).setLngLat([lon,lat]).addTo(map);
+  var m=SPOT;setTimeout(function(){if(SPOT===m){m.remove();SPOT=null;}},12000);
+  if(window.innerWidth<=800)$('map').scrollIntoView({behavior:'smooth',block:'start'});
+  map.flyTo({center:[lon,lat],zoom:Math.max(map.getZoom(),11),duration:900});
+  showPopup(lat,lon,'<div class="small"><b>'+esc(lbl)+'</b></div>');}
 function summary(C){
   var last=T.stops[T.stops.length-1],km=0,lowD=null,lowB=null,ready=true;
   for(var i=0;i<T.stops.length-1;i++){var l=legOf(i);if(!l||!l._sim){ready=false;continue;}km+=l.km;
@@ -919,6 +954,7 @@ $('list').addEventListener('change',function(e){var t=e.target,i=+t.getAttribute
   else s[f]=t.value;
   recompute();render();save();});
 $('list').addEventListener('click',function(e){var t=e.target,a=t.getAttribute('data-a');if(!a)return;
+  if(a==='goto'){e.preventDefault();showSpot(+t.getAttribute('data-lat'),+t.getAttribute('data-lon'),t.getAttribute('data-lbl'));return;}
   if(a==='brief')brief(t.getAttribute('data-k'));
   if(a==='retry'){var k=t.getAttribute('data-k');delete CACHE[k];ensureLegs();}
   if(a==='rech'){var lg=CACHE[t.getAttribute('data-k')];if(lg._busy)return;lg.chargersErr=null;lg._busy=1;render();
