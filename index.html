@@ -802,13 +802,10 @@ function openAdd(latlng,ch){
     '<div class="row"><button class="pri" data-a="add">Add as next stop</button><span class="small mute">none ticked: pass through</span></div>'+
     '<div class="row"><button data-a="range">◎ How far from here?</button></div>'+
     '<div class="small mute" style="margin-top:4px">Range shows how far you could still go if you drove here next.</div>';}
-  div.addEventListener('change',function(ev){var t=ev.target;if(t.getAttribute('data-k')!=='tag')return;
-    var tags=[].map.call(div.querySelectorAll('[data-k=tag]:checked'),function(x){return x.getAttribute('data-t');});
-    toggleTag(tags,t.getAttribute('data-t'),t.checked);
-    [].forEach.call(div.querySelectorAll('[data-k=tag]'),function(x){x.checked=tags.indexOf(x.getAttribute('data-t'))>=0;});});
+  wireTags(div);
   div.addEventListener('click',function(ev){var a=ev.target.getAttribute('data-a');if(!a)return;
     if(a==='start'){addStop(lat,lon,null,ch&&ch.name);closePopup();}
-    if(a==='add'){addStop(lat,lon,[].map.call(div.querySelectorAll('[data-k=tag]:checked'),function(x){return x.getAttribute('data-t');}),ch&&ch.name);closePopup();}
+    if(a==='add'){addStop(lat,lon,checkedTags(div),ch&&ch.name);closePopup();}
     if(a==='range'){closePopup();rangeVia(lat,lon);}});
   showPopup(lat,lon,div);}
 
@@ -821,11 +818,13 @@ function rangeVia(lat,lon){
   .catch(function(){alert('Could not route to that point.');});}
 
 // tags: what the stop is for; null for the start (the first stop is always the start)
-function addStop(lat,lon,tags,name){
-  var C=cfg(),start=!T.stops.length,s={id:SEQ++,lat:lat,lon:lon,name:name||(start?'Start':'Stop '+(T.stops.length+1)),cc:'',
+// at: where to insert it (default: the end)
+function addStop(lat,lon,tags,name,at){
+  if(at==null||at>T.stops.length)at=T.stops.length;
+  var C=cfg(),start=!T.stops.length,s={id:SEQ++,lat:lat,lon:lon,name:name||(start?'Start':'Stop '+(at+1)),cc:'',
     tags:start?[]:(tags||[]),dur:null,chargeTo:tags&&tags.indexOf('charge')>=0?C.chTo:0,drv:'auto'};
   if(start)s.type='start';
-  T.stops.push(s);reverse(lat,lon).then(function(g){if(g.name&&!name)s.name=g.name;s.cc=g.cc;recompute();render();save();})
+  T.stops.splice(at,0,s);reverse(lat,lon).then(function(g){if(g.name&&!name)s.name=g.name;s.cc=g.cc;recompute();render();save();})
     .catch(function(){});
   ensureLegs();recompute();render();save();}
 
@@ -915,29 +914,50 @@ function paintAgent(k){var el=document.getElementById('ag-'+cssId(k));if(!el){re
 function reEsc(x){return x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');}
 function legRefs(leg){
   if(leg._refs&&leg._refs.n===(leg.chargers||[]).length+T.stops.length)return leg._refs;
-  var by={};function put(name,lat,lon,lbl){name=(name||'').trim();if(name.length<4||by[name.toLowerCase()])return;
-    by[name.toLowerCase()]={lat:lat,lon:lon,lbl:lbl||name};}
-  T.stops.forEach(function(s,i){put(s.name,s.lat,s.lon,'Stop '+(i+1)+': '+s.name);});
-  (leg.borders||[]).forEach(function(b){var p=posAt(leg,b.k);if(p)put(b.name,p[0],p[1],'Border: '+b.name);});
-  (leg.chargers||[]).forEach(function(c){put(c.name,c.lat,c.lon,chLabel(c));});
+  var by={};function put(name,lat,lon,lbl,kind){name=(name||'').trim();if(name.length<4||by[name.toLowerCase()])return;
+    by[name.toLowerCase()]={lat:lat,lon:lon,lbl:lbl||name,kind:kind,name:name};}
+  T.stops.forEach(function(s,i){put(s.name,s.lat,s.lon,'Stop '+(i+1)+': '+s.name,'stop');});
+  (leg.borders||[]).forEach(function(b){var p=posAt(leg,b.k);if(p)put(b.name,p[0],p[1],'Border: '+b.name,'border');});
+  (leg.chargers||[]).forEach(function(c){put(c.name,c.lat,c.lon,chLabel(c),c.dc===true?'charger':'place');});
   var names=Object.keys(by).sort(function(a,b){return b.length-a.length;}).map(function(n){return reEsc(esc(n));});
   var re=new RegExp('('+(names.length?names.join('|')+'|':'')+'\\bkm\\s*~?\\s*(\\d{1,4}(?:[.,]\\d+)?))','gi');
   return leg._refs={n:(leg.chargers||[]).length+T.stops.length,by:by,re:re};}
 function linkRefs(leg,text){var t=esc(text);if(!leg||!leg.pts)return t;var R=legRefs(leg);
-  return t.replace(R.re,function(m,all,km){var lat,lon,lbl;
+  return t.replace(R.re,function(m,all,km){var lat,lon,lbl,kind='km',name='';
     if(km!=null){var k=parseFloat(km.replace(',','.'));if(!(k<=leg.km+1))return m;var p=posAt(leg,k);if(!p)return m;
       lat=p[0];lon=p[1];lbl='km '+Math.round(k)+' of this leg';}
-    else{var r=R.by[m.replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').toLowerCase()];if(!r)return m;lat=r.lat;lon=r.lon;lbl=r.lbl;}
-    return '<a href="#" class="ref" data-a="goto" data-lat="'+lat+'" data-lon="'+lon+'" data-lbl="'+esc(lbl)+'" title="Show on map">'+m+'</a>';});}
+    else{var r=R.by[m.replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').toLowerCase()];if(!r)return m;
+      lat=r.lat;lon=r.lon;lbl=r.lbl;kind=r.kind;name=r.name;}
+    return '<a href="#" class="ref" data-a="goto" data-lat="'+lat+'" data-lon="'+lon+'" data-lbl="'+esc(lbl)+'" data-kind="'+kind+
+      '" data-name="'+esc(name)+'" data-k="'+esc(leg.key)+'" title="Show on map">'+m+'</a>';});}
 var SPOT=null;
-function showSpot(lat,lon,lbl){
+function legIndex(key){for(var i=0;i<T.stops.length-1;i++)if(lk(T.stops[i],T.stops[i+1])===key)return i;return -1;}
+var SPOTTAGS={charger:['charge'],border:['border'],place:['break'],km:['break']};
+/* opt: {key, kind, name} from a briefing link. Anything that isn't already a stop can be inserted, in one
+   click, right after the stop whose leg the briefing is about; the chips are preset from what the place is. */
+function showSpot(lat,lon,lbl,opt){
   if(SPOT){SPOT.remove();SPOT=null;}
   var el=document.createElement('div');el.className='spot';
   SPOT=new maplibregl.Marker({element:el}).setLngLat([lon,lat]).addTo(map);
   var m=SPOT;setTimeout(function(){if(SPOT===m){m.remove();SPOT=null;}},12000);
   if(window.innerWidth<=800)$('map').scrollIntoView({behavior:'smooth',block:'start'});
   map.flyTo({center:[lon,lat],zoom:Math.max(map.getZoom(),11),duration:900});
-  showPopup(lat,lon,'<div class="small"><b>'+esc(lbl)+'</b></div>');}
+  var i=opt&&opt.kind!=='stop'?legIndex(opt.key):-1;
+  if(i<0){showPopup(lat,lon,'<div class="small"><b>'+esc(lbl)+'</b></div>');return;}
+  var div=document.createElement('div');div.className='pop';
+  div.innerHTML='<b>'+esc(lbl)+'</b><div style="margin:6px 0 2px">'+tagChips(SPOTTAGS[opt.kind]||['break'],'data-k="tag"')+'</div>'+
+    '<div class="row"><button class="pri" data-a="ins">Add between stops '+(i+1)+' and '+(i+2)+'</button></div>'+
+    '<div class="small mute" style="margin-top:4px">'+esc(T.stops[i].name)+' → <b>here</b> → '+esc(T.stops[i+1].name)+'</div>';
+  wireTags(div);
+  div.addEventListener('click',function(ev){if(ev.target.getAttribute('data-a')!=='ins')return;
+    var j=legIndex(opt.key);if(j<0){closePopup();return;} // the plan changed under the popup
+    if(SPOT){SPOT.remove();SPOT=null;}
+    addStop(lat,lon,checkedTags(div),opt.name||null,j+1);closePopup();});
+  showPopup(lat,lon,div);}
+function checkedTags(div){return [].map.call(div.querySelectorAll('[data-k=tag]:checked'),function(x){return x.getAttribute('data-t');});}
+function wireTags(div){div.addEventListener('change',function(ev){var t=ev.target;if(t.getAttribute('data-k')!=='tag')return;
+  var tags=checkedTags(div);toggleTag(tags,t.getAttribute('data-t'),t.checked);
+  [].forEach.call(div.querySelectorAll('[data-k=tag]'),function(x){x.checked=tags.indexOf(x.getAttribute('data-t'))>=0;});});}
 function summary(C){
   var last=T.stops[T.stops.length-1],km=0,lowD=null,lowB=null,ready=true;
   for(var i=0;i<T.stops.length-1;i++){var l=legOf(i);if(!l||!l._sim){ready=false;continue;}km+=l.km;
@@ -954,7 +974,8 @@ $('list').addEventListener('change',function(e){var t=e.target,i=+t.getAttribute
   else s[f]=t.value;
   recompute();render();save();});
 $('list').addEventListener('click',function(e){var t=e.target,a=t.getAttribute('data-a');if(!a)return;
-  if(a==='goto'){e.preventDefault();showSpot(+t.getAttribute('data-lat'),+t.getAttribute('data-lon'),t.getAttribute('data-lbl'));return;}
+  if(a==='goto'){e.preventDefault();showSpot(+t.getAttribute('data-lat'),+t.getAttribute('data-lon'),t.getAttribute('data-lbl'),
+    {key:t.getAttribute('data-k'),kind:t.getAttribute('data-kind'),name:t.getAttribute('data-name')});return;}
   if(a==='brief')brief(t.getAttribute('data-k'));
   if(a==='retry'){var k=t.getAttribute('data-k');delete CACHE[k];ensureLegs();}
   if(a==='rech'){var lg=CACHE[t.getAttribute('data-k')];if(lg._busy)return;lg.chargersErr=null;lg._busy=1;render();
