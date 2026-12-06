@@ -81,6 +81,10 @@ summary{cursor:pointer;font-weight:600}
   animation:spot 1.2s ease-out infinite}
 @keyframes spot{0%{box-shadow:0 0 0 0 rgba(224,36,94,.7)}100%{box-shadow:0 0 0 22px rgba(224,36,94,0)}}
 @media (prefers-reduced-motion:reduce){.spot{animation:none}}
+.auto{font-size:12.5px}
+.auto .ah{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}
+.auto ol{margin:4px 0 4px 18px;padding:0}.auto li{margin:2px 0}
+.auto .trend{color:var(--mute);font-size:12px;margin-bottom:4px}
 .hzicon{font-size:15px;line-height:16px;text-align:center;filter:drop-shadow(0 1px 1px rgba(0,0,0,.5))}
 .small{font-size:11.5px}
 /* MapLibre's popups and controls are white with dark text whatever the theme; make them follow
@@ -109,6 +113,8 @@ summary{cursor:pointer;font-weight:600}
   <h1>Sıla Yolu · map</h1>
   <div class="sub">Click the map: add the next stop, or see how far the car and the two of you can still go from there.</div>
   <div class="sum" id="sum"></div>
+  <div class="row" style="margin:-2px 0 8px"><button id="bAuto" class="pri" title="Fix the remaining hazards one by one, placing stops the way you have placed yours so far">✨ Resolve the rest my way</button></div>
+  <div id="autoBox" class="card auto" hidden></div>
   <div class="row"><input id="q" placeholder="Add next stop by name, e.g. Ionity Leipheim"><button id="qb">Find</button></div>
   <div id="qres"></div>
   <div id="list"></div>
@@ -374,7 +380,7 @@ function recompute(){
 /* ---------------- hazard engine: facts, not opinions ---------------- */
 function hazards(i,C){
   var A=T.stops[i],B=T.stops[i+1],leg=legOf(i),S=leg._sim,sm=S.samples,hz=[],drv=S.drv,oth=drv==='G'?'B':'G';
-  function add(sev,text,k){hz.push({sev:sev,text:text,k:k});}
+  function add(sev,text,k,code,x){hz.push({sev:sev,text:text,k:k,code:code||'',x:x});}
   // battery
   var resK=null,minSoc=100;
   for(var j=0;j<sm.length;j++){minSoc=Math.min(minSoc,sm[j].soc);if(resK===null&&sm[j].soc<C.res)resK=sm[j].k;}
@@ -383,39 +389,39 @@ function hazards(i,C){
     var before=fast.filter(function(c){return c.k<resK-3;}),last=before[before.length-1];
     add('high','Battery drops below '+C.res+'% at km '+Math.round(resK)+' of '+Math.round(leg.km)+
       (minSoc<0?' and runs out before '+esc(B.name)+'.':'.')+
-      (leg.chargers?(last?' Last fast charger before then: '+esc(last.name)+' (km '+Math.round(last.k)+(last.kw?', '+last.kw+' kW':'')+').':' The charger data has no fast charger before then.'):(leg.chargersErr?' (The charger search failed, so retry it.)':' (Charger search still running.)')),resK);
-  }else if(S.arr.soc<C.res+8)add('med','Arrives with only '+pct(S.arr.soc)+' battery. A detour or queue eats the margin.',leg.km);
+      (leg.chargers?(last?' Last fast charger before then: '+esc(last.name)+' (km '+Math.round(last.k)+(last.kw?', '+last.kw+' kW':'')+').':' The charger data has no fast charger before then.'):(leg.chargersErr?' (The charger search failed, so retry it.)':' (Charger search still running.)')),resK,'battery');
+  }else if(S.arr.soc<C.res+8)add('med','Arrives with only '+pct(S.arr.soc)+' battery. A detour or queue eats the margin.',leg.km,'lowarrive');
   if((has(B,'charge')||(has(B,'hotel')&&B.chargeTo>0))&&leg.chargers){
     var near=null;(leg.chargers||[]).forEach(function(c){var d=hav(c.lat,c.lon,B.lat,B.lon);if(d<0.8&&(!near||d<near.d))near={c:c,d:d};});
-    if(!near)add('high','No fast charger is listed within 800 m of this stop. Tap a green charger dot on the map to put the stop on a real station.',leg.km);
+    if(!near)add('high','No fast charger is listed within 800 m of this stop. Tap a green charger dot on the map to put the stop on a real station.',leg.km,'nocharger');
     else if(near.c.dc!==true&&has(B,'charge'))add('med','The charger here ('+esc(near.c.name)+') isn\'t tagged as fast DC. Check PlugShare first.',leg.km);
     else if(has(B,'charge')&&near.c.kw&&near.c.kw<100)add('info','The charger here ('+esc(near.c.name)+') tops out at '+near.c.kw+' kW. Charging takes longer than your '+cfg().kw+' kW setting assumes.',leg.km);}
   // crew
   var fk=null,ak=null,both=false;
   sm.forEach(function(x){if(fk===null&&x.dm<C.floor){fk=x;both=x.pm<C.floor;}if(ak===null&&x.dm<C.abort)ak=x;});
-  if(ak)add('high',NAME[drv]+' hits the '+C.abort+'% abort level at km '+Math.round(ak.k)+' ('+fmt(ak.t)+').',ak.k);
+  if(ak)add('high',NAME[drv]+' hits the '+C.abort+'% abort level at km '+Math.round(ak.k)+' ('+fmt(ak.t)+').',ak.k,'abort',{both:ak.pm<C.floor});
   else if(fk)add(both?'high':'med',NAME[drv]+' reaches the '+C.floor+'% swap floor at km '+Math.round(fk.k)+' ('+fmt(fk.t)+')'+
-    (both?', and '+NAME[oth]+' is under it too. Nobody is fresh enough to take over.':'. Add a stop before then and swap.'),fk.k);
-  var dm0=mindOf(S.dep,drv);if(dm0<C.floor)add('high',NAME[drv]+' starts this leg at '+pct(dm0)+' mind, already under the floor.',0);
-  if(S.arr.G[1]<C.floor&&S.arr.B[1]<C.floor)add('high','You both arrive under '+C.floor+'% (G '+pct(S.arr.G[1])+', B '+pct(S.arr.B[1])+'). This needs to be a hotel.',leg.km);
+    (both?', and '+NAME[oth]+' is under it too. Nobody is fresh enough to take over.':'. Add a stop before then and swap.'),fk.k,'floor',{both:both});
+  var dm0=mindOf(S.dep,drv);if(dm0<C.floor)add('high',NAME[drv]+' starts this leg at '+pct(dm0)+' mind, already under the floor.',0,'startlow');
+  if(S.arr.G[1]<C.floor&&S.arr.B[1]<C.floor)add('high','You both arrive under '+C.floor+'% (G '+pct(S.arr.G[1])+', B '+pct(S.arr.B[1])+'). This needs to be a hotel.',leg.km,'botharrive');
   var st=sm.filter(function(x){return x.cont>C.stint;})[0];
-  if(st)add('med',NAME[drv]+' passes '+Math.round(C.stint*60)+' min at the wheel without a break at km '+Math.round(st.k)+'.',st.k);
+  if(st)add('med',NAME[drv]+' passes '+Math.round(C.stint*60)+' min at the wheel without a break at km '+Math.round(st.k)+'.',st.k,'stint');
   var dk=sm.filter(function(x){return x.dark;}).length*leg.durH/sm.length,
       lowc=sm.filter(function(x){return x.dark&&x.h>=2&&x.h<5;}).length*leg.durH/sm.length;
   if(lowc>0.2)add('med',dur(lowc)+' of driving in the 02:00–05:00 low, when the model goes easy on you. You\'ll feel worse than the numbers say.',null);
   else if(dk>0.3)add('info',dur(dk)+' of this leg is in the dark (night drain −7 mind/h).',null);
   // the kid
   var sk=sm.filter(function(x){return x.seat>C.seat;})[0];
-  if(sk)add('med',KID+' has been awake in the seat for '+Math.round(C.seat*60)+' min by km '+Math.round(sk.k)+'. That\'s meltdown territory. Plan a stop where '+KID+' can run.',sk.k);
+  if(sk)add('med',KID+' has been awake in the seat for '+Math.round(C.seat*60)+' min by km '+Math.round(sk.k)+'. That\'s meltdown territory. Plan a stop where '+KID+' can run.',sk.k,'seat');
   var fa=null;for(var j2=1;j2<sm.length;j2++)if(sm[j2].asl&&!sm[j2-1].asl){fa=sm[j2];break;}
   if(!fa&&sm.length&&sm[0].asl&&!kidAsleep(S.dep.t,C))fa=sm[0];
-  if(fa&&drv==='B')add('med',KID+' falls asleep around km '+Math.round(fa.k)+' while '+NAME.B+' is driving. '+NAME.B+' is the one who settles '+KID+', so '+NAME.G+' should drive this leg.',fa.k);
+  if(fa&&drv==='B')add('med',KID+' falls asleep around km '+Math.round(fa.k)+' while '+NAME.B+' is driving. '+NAME.B+' is the one who settles '+KID+', so '+NAME.G+' should drive this leg.',fa.k,'kiddrv');
   // borders
   var bs=leg.borders||[],ccA=A.cc,ccB=B.cc;
   if(bs.length){bs.forEach(function(b){
     var ext=!(SCHENGEN[ccA]&&SCHENGEN[ccB]);
     var budget=has(B,'border')&&hav(b.lat,b.lon,B.lat,B.lon)<5;
-    if(ext&&!budget)add('med','Crosses the border at '+esc(b.name)+' (km '+Math.round(b.k)+') with no queue time planned. Add a border stop there.',b.k);
+    if(ext&&!budget)add('med','Crosses the border at '+esc(b.name)+' (km '+Math.round(b.k)+') with no queue time planned. Add a border stop there.',b.k,'border',b);
     else if(!ext)add('info','Passes the '+esc(b.name)+' border post at km '+Math.round(b.k)+' (inside Schengen, usually no check).',b.k);});}
   else if(ccA&&ccB&&ccA!==ccB){var ext2=!(SCHENGEN[ccA]&&SCHENGEN[ccB]);
     add(ext2&&!has(B,'border')?'med':'info','Crosses from '+ccA.toUpperCase()+' to '+ccB.toUpperCase()+
@@ -431,8 +437,8 @@ function hazards(i,C){
     else if(w.temp<=-5)add('info',Math.round(w.temp)+' °C near km '+Math.round(w.k)+'. Expect more consumption than your winter figure.',w.k);});}
   // hotel placement
   if(has(B,'hotel')&&B._info&&!B._info.night)add('high','This hotel stay falls in the daytime ('+dur(B._info.nightH||0)+
-    ' of '+KID+'\'s night inside it). You won\'t get a real night\'s sleep. The model only resets you on a night stay.',leg.km);
-  if(!tagsOf(A).length&&i>0&&A._arr&&A._arr.drv!==drv)add('med','The driver changes at a pass-through point. Make it a real stop.',0);
+    ' of '+KID+'\'s night inside it). You won\'t get a real night\'s sleep. The model only resets you on a night stay.',leg.km,'hotelday');
+  if(!tagsOf(A).length&&i>0&&A._arr&&A._arr.drv!==drv)add('med','The driver changes at a pass-through point. Make it a real stop.',0,'viaswap');
   var rank={high:0,med:1,info:2};hz.sort(function(a,b){return rank[a.sev]-rank[b.sev];});
   return hz;}
 
@@ -637,7 +643,7 @@ function fetchLeg(key,a,b){
     borders(leg).then(function(){recompute();render();save();});   // in the background
     return Promise.all([corridor(leg),elevation(leg)]).then(function(){leg._busy=0;recompute();render();return weather(leg);});
   }).then(function(){if(leg.status!=='ok')return;recompute();render();save();
-    if($('aAuto').checked)brief(key);})
+    if($('aAuto').checked&&!AUTO)brief(key);})
   .catch(function(e){leg._busy=0;leg.status='err';leg.err=e.message||'routing failed';render();});}
 
 /* ---------------- the hazard agent ---------------- */
@@ -856,6 +862,170 @@ function drawMap(){
       el.addEventListener('click',function(ev){ev.stopPropagation();markerHit=Date.now();showPopup(p[0],p[1],'<div class="small">'+h.text+'</div>');});
       addMarker(p[0],p[1],el,'hazards');});}
   if(MAPOK){map.getSource('route').setData(FC(routeF));map.getSource('chargers').setData(FC(chF));}}
+
+/* ---------------- auto-planner: fix what's left the way the user has been planning ---------------- */
+/* It learns from the stops already in the trip (what they combine, where and when they stop, how far they
+   charge, how they spend nights), then repeatedly takes the earliest fixable hazard in the trip, makes one
+   change, waits for the new legs to route, and looks again. Every change can be undone in one click. */
+var AUTO=null,AUTO_MAX=25;
+function median(a){a=a.filter(function(x){return x!=null&&!isNaN(x);}).sort(function(x,y){return x-y;});
+  return a.length?a[Math.floor((a.length-1)/2)]:null;}
+function nearCharger(lat,lon,maxKm){var best=null,a=Math.floor(lat*4),b=Math.floor(lon*4);
+  for(var x=-1;x<=1;x++)for(var y=-1;y<=1;y++)(GRID[(a+x)+':'+(b+y)]||[]).forEach(function(c){var d=hav(lat,lon,c[0],c[1]);
+    if(d<=maxKm&&(!best||d<best.d))best={d:d,lat:c[0],lon:c[1],name:c[2]||c[3]||'fast charger',op:c[3]||'',kw:c[4]};});
+  return best;}
+function isNight(s){return has(s,'hotel')||has(s,'carsleep');}
+function learnTrend(C){
+  // the destination says how they like to spend nights, but not where or how often they stop
+  var mids=T.stops.slice(1),dest=mids[mids.length-1],
+      short=mids.filter(function(s){return s!==dest&&tagsOf(s).length&&!isNight(s);}),
+      nights=mids.filter(isNight),charges=short.filter(function(s){return has(s,'charge');}),
+      at=mids.map(function(s){return nearCharger(s.lat,s.lon,0.8);});
+  var combos={};short.forEach(function(s){var k=tagsOf(s).filter(function(t){return t!=='border';}).join(',');if(k)combos[k]=(combos[k]||0)+1;});
+  var ops={};at.forEach(function(c,i){if(c&&c.op&&has(mids[i],'charge'))ops[c.op]=(ops[c.op]||0)+1;});
+  var atC=0,atCcharge=0,plain=0,plainAtC=0;
+  mids.forEach(function(s,i){if(s===dest||isNight(s))return;
+    if(at[i]){atC++;if(has(s,'charge'))atCcharge++;}if(tagsOf(s).length&&!has(s,'charge')){plain++;if(at[i])plainAtC++;}});
+  var meals=mids.filter(function(s){return has(s,'meal')&&s._arr;}).map(function(s){return hod(s._arr.t);});
+  var legsH=[];for(var i=0;i<T.stops.length-1;i++){var l=legOf(i);var e=T.stops[i+1];if(l&&l.durH&&i+1<T.stops.length-1&&tagsOf(e).length&&!isNight(e))legsH.push(l.durH);}
+  var t={n:mids.filter(function(s){return tagsOf(s).length;}).length,
+    chTo:median(charges.map(function(s){return s.chargeTo;}))||C.chTo,
+    kw:median(at.map(function(c,i){return c&&has(mids[i],'charge')?c.kw:null;}))||150,
+    ops:Object.keys(ops).sort(function(a,b){return ops[b]-ops[a];}).slice(0,3),
+    combo:Object.keys(combos).sort(function(a,b){return combos[b]-combos[a];})[0]||'',
+    // one meal stop doesn't say they skip the others: below two, fill in lunch/dinner away from theirs
+    meals:meals.length>=2?meals:meals.concat([12.75,19].filter(function(d){return (meals.length||!short.length)&&meals.every(function(m){return Math.abs(m-d)>=3;});})),
+    night:nights.filter(function(s){return has(s,'carsleep');}).length>nights.length/2?'carsleep':'hotel',
+    nightCharge:nights.some(function(s){return has(s,'charge')||s.chargeTo>0;}),
+    driveH:legsH.length>=2?median(legsH):null,      // one leg is not a pattern
+    breaksAtChargers:plain?plainAtC/plain>=0.5:true,
+    chargeAtCharger:atC?atCcharge/atC>=0.5:true};
+  return t;}
+function trendText(t){
+  var bits=[];
+  bits.push('charge to '+Math.round(t.chTo)+'%'+(t.kw?' at ~'+Math.round(t.kw)+' kW chargers':'')+(t.ops.length?' (mostly '+esc(t.ops.join(', '))+')':''));
+  if(t.combo)bits.push('stops usually '+t.combo.split(',').map(function(x){return TAGNAME[x]||x;}).join(' + '));
+  if(t.meals.length)bits.push('meals around '+t.meals.map(function(h){return Math.floor(h)+':'+('0'+Math.round(h%1*60)).slice(-2);}).join(', '));
+  else bits.push('no meal stops');
+  if(t.driveH)bits.push('~'+dur(t.driveH)+' of driving between stops');
+  bits.push('nights: '+TAGNAME[t.night]);
+  return (t.n?'Learned from your '+t.n+' stop'+(t.n>1?'s':'')+': ':'No stops of yours to learn from yet, so defaults: ')+bits.join(' · ')+'.';}
+// the hazard the planner will act on next: the earliest one in the trip it hasn't already given up on
+var FIXABLE={battery:1,lowarrive:1,nocharger:1,abort:1,floor:1,startlow:1,botharrive:1,stint:1,seat:1,kiddrv:1,border:1,viaswap:1};
+function hzId(leg,h){return leg.key+'|'+h.code+'|'+(h.code==='border'?Math.round(h.k):'');}
+function nextProblem(){
+  for(var i=0;i<T.stops.length-1;i++){var leg=legOf(i);if(!leg||!leg._hz)continue;
+    var c=leg._hz.filter(function(h){return h.sev!=='info'&&FIXABLE[h.code]&&!AUTO.skip[hzId(leg,h)];})
+      .sort(function(a,b){return (a.k==null?1e9:a.k)-(b.k==null?1e9:b.k);});
+    if(c.length)return {i:i,leg:leg,h:c[0]};}
+  return null;}
+function unresolved(){var out=[];
+  for(var i=0;i<T.stops.length-1;i++){var leg=legOf(i);if(!leg||!leg._hz)continue;
+    leg._hz.forEach(function(h){if(h.sev!=='info')out.push('Leg '+(i+1)+': '+h.text.replace(/<[^>]+>/g,''));});}
+  return out;}
+// legs are routed, simulated and have their charger list (or a failed search) before the planner looks
+function settled(){if(!DS)return false;
+  for(var i=0;i<T.stops.length-1;i++){var l=legOf(i);if(!l)return false;if(l.status==='err')continue;
+    if(l.status!=='ok'||!l._sim||l._busy||!(l.chargers||l.chargersErr))return false;}
+  return true;}
+function waitSettled(cb){var t0=Date.now();(function poll(){if(!AUTO)return;
+  if(settled()||Date.now()-t0>90000){recompute();render();cb();return;}setTimeout(poll,400);})();}
+function sampleAt(leg,k){var sm=leg._sim.samples,b=sm[0];sm.forEach(function(x){if(Math.abs(x.k-k)<Math.abs(b.k-k))b=x;});return b;}
+function lastMealT(i){for(var j=i;j>=0;j--){var s=T.stops[j];if(has(s,'meal')&&s._dep)return s._dep.t;}return null;}
+function mealDue(t,i){var lm=lastMealT(i);if(lm&&t-lm<3.5*3.6e6)return false;var h=hod(t);
+  return AUTO.trend.meals.some(function(m){var d=Math.abs(h-m);return Math.min(d,24-d)<=1.25;});}
+/* put a stop on leg i no later than km T. Prefers, like the user: a charger if they stop at chargers, their
+   charger power and operators, and otherwise as late as possible so the stop does the most good. */
+function insertOnLeg(i,lim,o){
+  var leg=legOf(i),tr=AUTO.trend,C=cfg();
+  if(tr.driveH&&!o.border){var sm=leg._sim.samples,t0=leg._sim.dep.t;
+    for(var j=0;j<sm.length;j++)if(sm[j].t-t0>=tr.driveH*3.6e6){if(sm[j].k>20)lim=Math.min(lim,sm[j].k);break;}}
+  if(lim<10)return 'too close to the previous stop';
+  var E=Math.max(10,lim*0.45),wantCharger=o.charge||(o.night?tr.nightCharge:tr.breaksAtChargers);
+  var fast=(leg.chargers||[]).filter(function(c){return c.dc===true&&c.k>=10&&c.k<=lim;});
+  function score(c){return c.k/lim+(c.kw>=tr.kw*0.8?0.25:0)+(tr.ops.some(function(op){return (c.op||'').indexOf(op)>=0;})?0.15:0);}
+  var pick=null;
+  if(wantCharger){var win=fast.filter(function(c){return c.k>=E;});
+    (win.length?win:o.charge?fast:[]).forEach(function(c){if(!pick||score(c)>score(pick))pick=c;});}
+  if(!pick&&o.charge)return leg.chargers?'no fast charger on the road before km '+Math.round(lim):'the charger list for this leg is missing';
+  var k=pick?pick.k:lim,p=pick?[pick.lat,pick.lon]:posAt(leg,k);if(!p)return 'no road position at km '+Math.round(k);
+  var arrT=sampleAt(leg,k).t,tags=[];
+  if(o.night){var h=hod(arrT),dark=h>=C.bed-2||h<C.wake;tags.push(dark?tr.night:'carsleep');if(pick&&(tr.nightCharge||o.charge))tags.push('charge');}
+  else{
+    if(o.charge||(pick&&tr.chargeAtCharger))tags.push('charge');
+    if(tr.combo.split(',').indexOf('break')>=0||(!tags.length&&!tr.n))tags.push('break');
+    if(mealDue(arrT,i))tags.push('meal');
+    if(o.border)tags.push('border');
+    if(!tags.length)tags.push('break');}
+  toggleTag(tags,tags[0],true); // normalise order
+  addStop(p[0],p[1],tags,pick?pick.name:(o.name||null),i+1);
+  var s=T.stops[i+1];s.auto=true;if(has(s,'charge'))s.chargeTo=tr.chTo;
+  return {s:s,k:k};}
+function setTags(s,tags){s.tags=[];tags.forEach(function(t){toggleTag(s.tags,t,true);});}
+// one change for one hazard; returns a log line, or {skip:reason} when it can't (or shouldn't) do anything
+function fixOne(p){
+  var i=p.i,leg=p.leg,h=p.h,A=T.stops[i],B=T.stops[i+1],C=cfg(),tr=AUTO.trend,mg=Math.max(5,leg.km*0.03),r;
+  var L='Leg '+(i+1)+' ('+esc(A.name)+' → '+esc(B.name)+'): ';
+  function ins(T0,o,why){r=insertOnLeg(i,T0,o);if(typeof r==='string')return {skip:r};
+    return L+why+' → added <b>'+esc(r.s.name)+'</b> at km '+Math.round(r.k)+' ('+tagText(r.s)+').';}
+  switch(h.code){
+  case 'battery':return ins(h.k-mg,{charge:true},'battery under '+C.res+'% at km '+Math.round(h.k));
+  case 'lowarrive':if(has(B,'charge'))return {skip:'charging at the next stop anyway'};
+    return ins(leg.km-mg,{charge:true},'arrives with little battery');
+  case 'abort':case 'floor':
+    return ins(h.k-mg,{night:!!(h.x&&h.x.both)},(h.x&&h.x.both?'both of you tired':'driver tired')+' by km '+Math.round(h.k));
+  case 'stint':return ins(h.k-mg,{},'long stint at the wheel');
+  case 'seat':return ins(h.k-mg,{},KID+' too long in the seat');
+  case 'border':var b=h.x;
+    if(hav(b.lat,b.lon,B.lat,B.lon)<5){var t=tagsOf(B).slice();toggleTag(t,'border',true);setTags(B,t);return L+'queue time added at '+esc(B.name)+' (🛂 border).';}
+    return ins(b.k,{border:true,name:b.name},'checked border at '+esc(b.name));
+  case 'kiddrv':if(A.drv==='B')return {skip:'you chose '+NAME.B+' for this leg yourself'};
+    A.drv='G';return L+NAME.G+' drives, so '+NAME.B+' can settle '+KID+'.';
+  case 'startlow':if(i===0)return {skip:'that is the start of the trip'};
+    var oth=A._dep&&(A._dep.drv==='G'?'B':'G');
+    if(oth&&mindOf(A._dep,oth)>=C.floor&&A.drv!==oth){A.drv=oth;return L+NAME[oth]+' takes the wheel at '+esc(A.name)+'.';}
+    if(isNight(A))return {skip:'already a night stop'};
+    var ah=A._arr?hod(A._arr.t):12,t2=tagsOf(A).slice();toggleTag(t2,(ah>=C.bed-2||ah<C.wake)?tr.night:'carsleep',true);setTags(A,t2);
+    return L+'made '+esc(A.name)+' a rest stop ('+tagText(A)+').';
+  case 'botharrive':if(i+1===T.stops.length-1)return {skip:'that is the destination'};
+    if(isNight(B))return {skip:'already a night stop'};
+    var bh=B._arr?hod(B._arr.t):12,t3=tagsOf(B).slice();toggleTag(t3,(bh>=C.bed-2||bh<C.wake)?tr.night:'carsleep',true);setTags(B,t3);
+    return L+'made '+esc(B.name)+' a rest stop ('+tagText(B)+').';
+  case 'nocharger':var c=nearCharger(B.lat,B.lon,3);if(!c)return {skip:'no fast charger within 3 km of '+esc(B.name)};
+    B.lat=c.lat;B.lon=c.lon;B.name=c.name;return L+'moved the charge stop onto <b>'+esc(c.name)+'</b> ('+c.d.toFixed(1)+' km away).';
+  case 'viaswap':var t4=tagsOf(A).slice();toggleTag(t4,'break',true);setTags(A,t4);return L+'made '+esc(A.name)+' a short break for the driver swap.';}
+  return {skip:'no rule for this'};}
+function autoPaint(state){var box=$('autoBox');if(!AUTO&&!state)return;box.hidden=false;var a=AUTO||state;
+  var running=!!AUTO&&!a.done;
+  box.innerHTML='<div class="ah"><b>'+(running?'Resolving… ('+a.log.length+' change'+(a.log.length===1?'':'s')+' so far)':a.done)+'</b>'+
+    (running?'<button id="bAutoStop">Stop</button>':'<span><button id="bAutoUndo">Undo all</button> <button id="bAutoHide">Close</button></span>')+'</div>'+
+    '<div class="trend">'+trendText(a.trend)+'</div>'+
+    (a.log.length?'<ol>'+a.log.map(function(x){return '<li>'+x+'</li>';}).join('')+'</ol>':'')+
+    (!running&&a.left&&a.left.length?'<div class="small"><b>Still open</b> (needs your judgement):<ul class="hz">'+a.left.map(function(x){return '<li class="med">'+esc(x)+'</li>';}).join('')+'</ul></div>':'');
+  var b;if((b=$('bAutoStop')))b.onclick=function(){if(AUTO)AUTO.stop=true;};
+  if((b=$('bAutoUndo')))b.onclick=function(){restore(a.snap);recompute();render();ensureLegs();save();box.hidden=true;LASTAUTO=null;};
+  if((b=$('bAutoHide')))b.onclick=function(){box.hidden=true;};}
+var LASTAUTO=null;
+function autoFinish(msg){var a=AUTO;AUTO=null;a.done=msg;a.left=unresolved();LASTAUTO=a;$('bAuto').disabled=false;
+  recompute();render();save();autoPaint(a);
+  if($('aAuto').checked)Object.keys(CACHE).forEach(function(k){var l=CACHE[k];if(l.status==='ok'&&!l.agent&&legIndex(k)>=0)brief(k);});}
+function autoStep(){if(!AUTO)return;
+  waitSettled(function(){if(!AUTO)return;
+    if(AUTO.stop)return autoFinish('Stopped. '+AUTO.log.length+' change'+(AUTO.log.length===1?'':'s')+' made.');
+    if(AUTO.log.length>=AUTO_MAX)return autoFinish('Paused after '+AUTO_MAX+' changes. Press the button again to keep going.');
+    var p=nextProblem();
+    if(!p)return autoFinish(AUTO.log.length?'Done: '+AUTO.log.length+' change'+(AUTO.log.length===1?'':'s')+'.':'Nothing the planner can fix.');
+    var id=hzId(p.leg,p.h);
+    if(AUTO.tried[id]){AUTO.skip[id]='tried once and it did not help';setTimeout(autoStep,0);return;}
+    AUTO.tried[id]=1;var r=fixOne(p);
+    if(typeof r!=='string'){AUTO.skip[hzId(p.leg,p.h)]=r.skip||1;setTimeout(autoStep,0);return;}
+    AUTO.log.push(r);closePopup();ensureLegs();recompute();render();save();autoPaint();autoStep();});}
+$('bAuto').onclick=function(){
+  if(AUTO)return;if(T.stops.length<2){alert('Add a start and a destination first.');return;}
+  if(!DS){alert('The charger data is still loading. Try again in a moment.');return;}
+  recompute();
+  AUTO={snap:snapshot(),log:[],skip:{},tried:{},trend:learnTrend(cfg())};
+  $('bAuto').disabled=true;autoPaint();autoStep();};
 
 /* ---------------- side panel ---------------- */
 function stateLine(s,C){if(!s)return '';
