@@ -85,8 +85,17 @@ summary{cursor:pointer;font-weight:600}
 .auto .ah{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}
 .auto ol{margin:4px 0 4px 18px;padding:0}.auto li{margin:2px 0}
 .auto .trend{color:var(--mute);font-size:12px;margin-bottom:4px}
+.sunmk{font:600 11px/18px system-ui;padding:0 6px;border-radius:9px;white-space:nowrap;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.sunmk.dusk{background:#0c1230;color:#e8ecff;border:1px solid #3b4a8a}.sunmk.dawn{background:#fff4cf;color:#5a4300;border:1px solid #e0b84a}
+.dn{display:flex;height:8px;border-radius:4px;overflow:hidden;margin:6px 0 2px}.dn i{display:block;height:100%}
+.dn .d{background:#f3d27a}.dn .n{background:#1c2550}
+.sunrow{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:11.5px;color:var(--mute)}
 .hzicon{font-size:15px;line-height:16px;text-align:center;filter:drop-shadow(0 1px 1px rgba(0,0,0,.5))}
 .small{font-size:11.5px}
+.model p{margin:6px 0}.model ul{margin:4px 0 4px 16px;padding:0}.model li{margin:2px 0}
+.crew{display:grid;grid-template-columns:1fr auto;gap:4px;margin-top:8px}
+.prs{border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin-top:6px;font-size:12.5px}
+.prs .row{flex-wrap:wrap;gap:6px}.prs input.nm2{flex:1;min-width:90px}.prs input[type=number]{width:52px}.prs input.tm{width:56px}
 /* MapLibre's popups and controls are white with dark text whatever the theme; make them follow
    the page so the buttons and selects inside stay readable in dark mode */
 #map{background:var(--bg)}
@@ -111,7 +120,7 @@ summary{cursor:pointer;font-weight:600}
 <div id="app">
 <aside id="side">
   <h1>Sıla Yolu · map</h1>
-  <div class="sub">Click the map: add the next stop, or see how far the car and the two of you can still go from there.</div>
+  <div class="sub">Click the map: add the next stop, or see how far the car and the drivers can still go from there.</div>
   <div class="sum" id="sum"></div>
   <div class="row" style="margin:-2px 0 8px"><button id="bAuto" class="pri" title="Fix the remaining hazards one by one, placing stops the way you have placed yours so far">✨ Resolve the rest my way</button></div>
   <div id="autoBox" class="card auto" hidden></div>
@@ -139,12 +148,17 @@ summary{cursor:pointer;font-weight:600}
     <div class="small mute" style="margin-top:6px">The key goes only to api.anthropic.com, straight from this page. If you tick "remember", it's stored in this browser's local storage.</div>
   </details>
 
+  <details id="dCrew">
+    <summary>Crew</summary>
+    <div class="small mute" style="margin-top:6px">Everyone in the car. Only drivers take the wheel. Adults who don't drive still look after the kids and can sleep on the way.
+      "Woke"/"slept" are for the day you leave; they set how alert each adult starts.</div>
+    <div id="crew"></div>
+    <div class="row" style="margin-top:6px;flex-wrap:wrap"><button data-c="add" data-r="driver">+ driver</button><button data-c="add" data-r="adult">+ adult passenger</button><button data-c="add" data-r="child">+ child</button></div>
+  </details>
+
   <details id="dSet">
-    <summary>Car, crew and kid</summary>
+    <summary>Car, rules and schedules</summary>
     <div class="grid">
-      <span>Driver A name</span><input class="w" id="nA" placeholder="Driver A">
-      <span>Driver B name (settles the kid to sleep)</span><input class="w" id="nB" placeholder="Driver B">
-      <span>Kid's name</span><input class="w" id="nK" placeholder="Kid">
       <span>Departure</span><input class="w" id="dep" type="datetime-local">
       <span>Usable battery (kWh)</span><input id="kwh" type="number" value="86">
       <span>Consumption, winter (kWh/100 km)</span><input id="cons" type="number" value="20" step="0.5">
@@ -155,16 +169,63 @@ summary{cursor:pointer;font-weight:600}
       <span>Charging power above 80% (kW)</span><input id="kwHi" type="number" value="40">
       <span>Car + people + luggage (kg)</span><input id="mass" type="number" value="2500">
       <span>Pace vs. router time (×)</span><input id="pace" type="number" value="1.10" step="0.05">
-      <span>Driver A start body/mind (%)</span><input id="gS" type="number" value="85">
-      <span>Driver B start body/mind (%)</span><input id="bS" type="number" value="75">
-      <span>Swap floor (%)</span><input id="floor" type="number" value="40">
-      <span>Abort level (%)</span><input id="abort" type="number" value="35">
-      <span>Longest stint at the wheel (min)</span><input id="stint" type="number" value="150">
-      <span>Kid wakes / goes to bed</span><span><input id="kWake" value="06:40" style="width:56px"> <input id="kBed" value="20:00" style="width:56px"></span>
+      <span>Hand over the wheel at sleepiness (KSS)</span><input id="kSwap" type="number" value="7" step="0.5" min="3" max="9">
+      <span>Nobody drives at sleepiness (KSS)</span><input id="kStop" type="number" value="8" step="0.5" min="3" max="9">
+      <span>Longest stint before a 15-min break (min)</span><input id="stint" type="number" value="120">
+      <span>Hotel check-in from</span><input id="hIn" value="15:00" style="width:56px">
+      <span>Leave the hotel at</span><input id="hLeave" value="08:30" style="width:56px">
+      <span>Adults asleep by</span><input id="aBed" value="22:30" style="width:56px">
+      <span>Kids wake / go to bed</span><span><input id="kWake" value="06:40" style="width:56px"> <input id="kBed" value="20:00" style="width:56px"></span>
       <span>Nap from / length in car (min)</span><span><input id="kNap" value="13:30" style="width:56px"> <input id="kNapC" type="number" value="90" style="width:50px"></span>
       <span>Max awake in the seat (min)</span><input id="kSeat" type="number" value="165">
     </div>
-    <div class="small mute" style="margin-top:6px">Fatigue rates match the Sıla Yolu planner's fatigue model. "Night" driving means the sun is more than 6° below the horizon at the car's position, not a clock time. The kid's schedule stays on home time.</div>
+    <div class="small mute" style="margin-top:6px">"Dark" means the sun is more than 6° below the horizon at the car's position, not a clock time. Body clocks and the kids' schedule stay on home time.</div>
+  </details>
+
+  <details id="dModel">
+    <summary>How tiredness is modelled</summary>
+    <div class="small model">
+      <p><b>Sleepiness</b> is the Karolinska Sleepiness Scale (KSS): 1 extremely alert, 3 alert, 5 neither, 7 sleepy but no effort to stay awake, 9 fighting sleep.
+        Each adult's KSS is predicted with the <b>three-process model of alertness</b>:</p>
+      <ul>
+        <li><b>S, sleep pressure</b>: falls the longer you're awake (towards 2.4, rate 0.0353/h) and recovers asleep, first linearly (about 0.8/h) and then more slowly towards 14.3 once above 12.2. A normal 8-hour night takes it from about 8 back to 14.</li>
+        <li><b>C, the body clock</b>: a 24-hour wave (±2.5) peaking around 16:48, plus a 12-hour wave that makes the early-afternoon dip.</li>
+        <li><b>W, sleep inertia</b>: grogginess right after waking (−5.72, fading by 1.51/h), so someone who just slept shouldn't take the wheel at once. Naps under 15 minutes cause little of it.</li>
+        <li>KSS = 10.6 − 0.6 × (S + C + U + W).</li>
+      </ul>
+      <p><b>On top of the model</b>:</p>
+      <ul>
+        <li><b>Time on task</b> adds 0.5 KSS per hour at the wheel, up to +2. A stop of 15 minutes or more clears it, but not the sleep pressure underneath, which is why a break alone barely helps a driver who is already sleepy.</li>
+        <li>A short nap (10–45 min) takes 1 point off KSS, fading over 2½ hours: the benefit Brooks &amp; Lack measured, which sleep pressure alone doesn't capture.</li>
+        <li>Passengers who aren't looking after a child nod off when sleepy (KSS ≥ 6) or late at night.
+          Sleep in a moving passenger seat counts at 60%, and reclined in a parked car at 85%.</li>
+        <li>While a child is awake, one adult who isn't driving stays up with them. At a night stop, the adults take turns.</li>
+      </ul>
+      <p><b>Thresholds</b>: hand over before KSS 7, never drive at 8.
+        On real roads, drivers who had to be stopped for sleepiness were at KSS 8.5, and those who finished stayed under 7. Above KSS 6, lane drifting and micro-sleeps rise steeply.</p>
+      <p><b>Hotel nights</b> run from evening to morning: in bed from the adults' bedtime (or half an hour after arriving) until 45 minutes before leaving.
+        Arriving in the middle of the day still means waiting for the night, and the hazard list says so.</p>
+      <p><b>Power naps</b> in the car (a 😴 stop in the daytime) are 10 minutes to settle and 20 asleep.
+        A short nap helps; a break alone barely does, and a nap plus coffee works best.</p>
+      <p class="mute">Sources:
+        Åkerstedt &amp; Folkard 1997, Chronobiol Int 14:115–123;
+        Åkerstedt, Folkard &amp; Portin 2004, Aviat Space Environ Med 75:A75–83;
+        Ingre et al. 2014, PLoS ONE 9:e108679 (equations and the KSS conversion);
+        Åkerstedt et al. 2014, J Sleep Res 23:240–252 (KSS &gt; 6 and driving; time on task 1–2 units);
+        Åkerstedt et al. 2013, J Sleep Res 22:380–388 (KSS 8.5 before stopping);
+        Ingre et al. 2006, J Sleep Res 15:47–53;
+        Horne &amp; Reyner 1995, BMJ 310:565–567 (crash peaks around 02:00, 06:00 and 16:00);
+        Horne &amp; Reyner 1996, Psychophysiology 33:306–309 and Reyner &amp; Horne 1997, 34:721–725 (naps, caffeine, breaks);
+        Sagaspe et al. 2008, PLoS ONE 3:e3493 (night driving: 6–24× more line crossings);
+        Philip et al. 2005, Accid Anal Prev 37:473–478;
+        Brooks &amp; Lack 2006, Sleep 29:831–840 (10-minute naps);
+        Tassi &amp; Muzet 2000, Sleep Med Rev 4:341–353 (sleep inertia);
+        Roach et al. 2018, Chronobiol Int 35:872–883 (sleep in a seat);
+        Dawson &amp; Reid 1997, Nature 388:235 and Williamson &amp; Feyer 2000, Occup Environ Med 57:649–655 (17–19 h awake ≈ 0.05% blood alcohol);
+        UK Highway Code rule 91 (15-minute break every 2 hours).</p>
+      <p class="mute">What isn't from a study: the time-on-task rate per hour (the studies give a total of 1–2 units), the size of the nap boost, sleep in a moving car (no study found; we use the 60% for an upright seat), and the kids' energy and mood.
+        People differ a lot; treat the numbers as a planning guide, and stop when you feel sleepy whatever the plan says.</p>
+    </div>
   </details>
 
   <details id="dData">
@@ -186,8 +247,6 @@ summary{cursor:pointer;font-weight:600}
    (elevation, forecast), Nominatim (names). Nothing about a real place
    is typed in by hand: if a source does not know it, the page says so.
    ===================================================================== */
-var RATE={'drive-day':[-4,-5],'drive-night':[-5,-7],'kid-duty':[-3,-3],'rest':[1,1],
-          'stop-break':[3,4],'meal':[6,5],'car-sleep':[7,7],'hotel-evening':[0,0.97]};
 /* what a stop is for. A stop can be several at once (charge + meal, border + break); no tags means
    the car only passes through. Hotel and car sleep both mean the night is spent there, so they exclude each other. */
 var TAGS=[['charge','⚡ charge'],['break','☕ break'],['meal','🍽 meal'],['carsleep','😴 sleep in car'],['hotel','🏨 hotel'],['border','🛂 border']];
@@ -201,8 +260,23 @@ function tagChips(tags,attrs){return '<span class="tags">'+TAGS.map(function(t){
 function toggleTag(tags,t,on){var i=tags.indexOf(t);if(on&&i<0)tags.push(t);if(!on&&i>=0)tags.splice(i,1);
   if(on&&t==='hotel')toggleTag(tags,'carsleep',false);if(on&&t==='carsleep')toggleTag(tags,'hotel',false);
   tags.sort(function(a,b){return TAGS.findIndex(function(x){return x[0]===a;})-TAGS.findIndex(function(x){return x[0]===b;});});return tags;}
-var NAME={G:'Driver A',B:'Driver B'},KID='Kid';
-function syncNames(){NAME.G=($('nA').value||'').trim()||'Driver A';NAME.B=($('nB').value||'').trim()||'Driver B';KID=($('nK').value||'').trim()||'Kid';}
+/* the crew: everyone in the car. Drivers can take the wheel; other adults ride along and can look after the
+   kids; children follow the kids' schedule (wake-up, nap, bedtime). One adult can be the one who settles the
+   kids to sleep, and then doesn't drive while that happens. Ids G, B and K keep older saved trips working. */
+var CREW=[{id:'G',name:'',role:'driver',settles:false,woke:'07:00',slept:7.5},
+          {id:'B',name:'',role:'driver',settles:true,woke:'07:00',slept:7},
+          {id:'K',name:'',role:'child'}];
+var NAME={},KID='the kids',KIDS=[],ADULTS=[],DRIVERS=[],SETTLER=null;
+function syncNames(){NAME={};KIDS=[];ADULTS=[];DRIVERS=[];SETTLER=null;var nd=0,np=0,nk=0;
+  CREW.forEach(function(p){var def=p.role==='child'?'Kid'+(++nk>1?' '+nk:''):p.role==='driver'?'Driver '+String.fromCharCode(65+nd++):'Passenger '+(++np);
+    NAME[p.id]=(p.name||'').trim()||def;
+    if(p.role==='child')KIDS.push(p.id);
+    else{ADULTS.push(p.id);if(p.role==='driver')DRIVERS.push(p.id);if(p.settles&&!SETTLER)SETTLER=p.id;}});
+  if(!DRIVERS.length&&ADULTS.length)DRIVERS.push(ADULTS[0]);
+  KID=KIDS.length?KIDS.map(function(k){return NAME[k];}).join(' & '):'the kids';}
+function kidVerb(sg,pl){return KIDS.length>1?pl:sg;}
+var DCOL=['#2f6fb3','#d9822b','#1f7a6d','#8e44ad','#b0306a','#6b7a1f'];
+function dcol(id){var i=DRIVERS.indexOf(id);return DCOL[(i<0?0:i)%DCOL.length];}
 var TZ={de:'Europe/Berlin',at:'Europe/Vienna',si:'Europe/Ljubljana',hr:'Europe/Zagreb',rs:'Europe/Belgrade',hu:'Europe/Budapest',
   ba:'Europe/Sarajevo',me:'Europe/Podgorica',mk:'Europe/Skopje',bg:'Europe/Sofia',ro:'Europe/Bucharest',gr:'Europe/Athens',
   tr:'Europe/Istanbul',ch:'Europe/Zurich',it:'Europe/Rome',cz:'Europe/Prague',sk:'Europe/Bratislava',fr:'Europe/Paris',
@@ -237,7 +311,8 @@ function pct(x){return Math.round(x)+'%';}
 function cfg(){syncNames();var d=new Date($('dep').value);
   return {dep:isNaN(d)?Date.now():d.getTime(),kwh:num('kwh',86),cons:num('cons',20),soc0:num('soc0',100),res:num('res',10),
     chTo:num('chTo',80),kw:num('kw',90),kwHi:num('kwHi',40),mass:num('mass',2500),pace:num('pace',1.1),
-    gS:num('gS',85),bS:num('bS',75),floor:num('floor',40),abort:num('abort',35),stint:num('stint',150)/60,
+    swap:num('kSwap',7),stopK:num('kStop',8),stint:num('stint',120)/60,
+    hIn:hm($('hIn').value||'15:00'),hLeave:hm($('hLeave').value||'08:30'),aBed:hm($('aBed').value||'22:30'),
     wake:hm($('kWake').value),bed:hm($('kBed').value),nap:hm($('kNap').value),napC:num('kNapC',90)/60,seat:num('kSeat',165)/60};}
 
 /* sun altitude in degrees (low-precision solar position, good to a few minutes) */
@@ -248,16 +323,58 @@ function sunAlt(lat,lon,t){var r=Math.PI/180,d=t/864e5-10957.5,g=(357.529+0.9856
   return Math.asin(Math.sin(lat*r)*Math.sin(dec)+Math.cos(lat*r)*Math.cos(dec)*Math.cos(H))/r;}
 function isDark(lat,lon,t){return sunAlt(lat,lon,t)<-6;}
 
-/* ---------------- fatigue model (same rates as the planner) ---------------- */
-function adv(s,a,h){var r=RATE[a],b=s[0]+r[0]*h,m=s[1]+r[1]*h;
-  if(a==='rest'||a==='car-sleep'){b=Math.min(b,Math.max(75,s[0]));m=Math.min(m,Math.max(75,s[1]));}
-  return [clamp(b,0,100),clamp(m,0,100)];}
+/* ---------------- alertness model ---------------- */
+/* Each adult's sleepiness follows the Three-Process Model of Alertness (Folkard & Åkerstedt; Åkerstedt &
+   Folkard 1997): S, the homeostatic sleep pressure, falls exponentially while awake and recovers while
+   asleep; C, the body clock, is a 24-hour cosine peaking in the late afternoon; W, sleep inertia, is the dip
+   right after waking. S+C+W maps linearly onto the Karolinska Sleepiness Scale (KSS: 1 extremely alert,
+   5 neither, 7 sleepy but no effort to stay awake, 9 fighting sleep). Driving adds time-on-task sleepiness,
+   which a break of 15 minutes or more clears. Body clocks stay on home time.
+   Equations and constants as written out in Ingre et al. 2014 (PLoS ONE 9:e108679), KSS = 10.6 − 0.6·(S+C+U+W). */
+var AL={La:2.4,kw:0.0353,          // S awake: falls toward 2.4 at rate 0.0353/h
+  Ha:14.3,bp:12.2,g:Math.log((14.3-14.0)/(14.3-7.96))/8,   // S asleep: 7.96 → 14.0 in 8 h; linear below the 12.2 breakpoint
+  Sw:14,                            // S on waking after a normal night
+  M:2.5,acro:16.8,Ua:0.5,Um:-0.5,   // C: amplitude 2.5, peak 16:48; U: 12-hour component
+  W0:-5.72,kwi:1.51,                // W: sleep inertia right after waking, decaying 1.51/h
+  k0:10.6,k1:0.6,                   // S+C+U+W → KSS
+  tot:0.5,                          // time on task: +0.5 KSS per hour at the wheel, capped at +2 (Åkerstedt et al. 2014: 1–2 units)
+  doze:6,                           // a passenger who isn't needed nods off above this KSS (or late at night)
+  moving:0.6,parked:0.85};          // sleep efficiency in a moving passenger seat / a reclined parked seat (Roach et al. 2018)
+// the body clock: a 24-hour cosine plus the 12-hour component that gives the early-afternoon dip
+function circ(t){var h=hod(t);return AL.M*Math.cos(2*Math.PI*(h-AL.acro)/24)+AL.Um+AL.Ua*Math.cos(2*Math.PI*(h-AL.acro-3)/12);}
+function wiOf(sl){return sl<.25?.2:sl<.5?.6:1;}   // a nap under ~15 min leaves little grogginess
+function inert(p,t){var h=(t-p.wk)/3.6e6;return h>=0&&h<4?AL.W0*p.wi*Math.exp(-AL.kwi*h):0;}
+/* KSS for an adult at time t. raw: as they would be once properly awake (no inertia, no time on task),
+   which is what matters for someone who could take over at the next stop. */
+function kss(p,t,raw){if(!p)return 9;var w=raw?0:p.slp?AL.W0*wiOf(p.sl):inert(p,t);
+  return clamp(AL.k0-AL.k1*(p.S+circ(t)+w)+napBoost(p,t)+(raw?0:AL.tot*Math.min(p.tot,4)),1,9);}
+function wakeStep(p,dt){p.S=AL.La+(p.S-AL.La)*Math.exp(-AL.kw*dt);}
+/* sleep: while sleep pressure is high (S under the 12.2 breakpoint) S recovers linearly, about 0.8 an hour;
+   above it, it closes in on the 14.3 ceiling exponentially. eff < 1 is poorer sleep (a car seat). */
+function sleepStep(p,dt,eff){var x=dt*eff,lin=-AL.g*(AL.Ha-AL.bp);
+  if(p.S<AL.bp){var need=(AL.bp-p.S)/lin;if(x<=need){p.S+=lin*x;x=0;}else{p.S=AL.bp;x-=need;}}
+  if(x>0)p.S=AL.Ha-(AL.Ha-p.S)*Math.exp(AL.g*x);
+  p.sl+=dt;}
+function doze(p){if(!p.slp){p.slp=1;p.sl=0;}}
+function rouse(p,t){if(p.slp){p.slp=0;p.wk=t;p.wi=wiOf(p.sl);if(p.sl>=10/60&&p.sl<=.75)p.nt=t;}}
+/* a short nap lifts alertness for a couple of hours beyond what S recovers (Brooks & Lack 2006: a 10-minute
+   nap helped for up to 155 min): −1 KSS right after, fading to nothing over 2.5 h */
+function napBoost(p,t){if(!p.nt)return 0;var h=(t-p.nt)/3.6e6;return h>=0&&h<2.5?-(1-h/2.5):0;}
+/* an adult at departure, from when they woke and how long they slept: the night before starts from a
+   normal 16-hour day, then the sleep they had, then the time since waking */
+function person0(cp,C){var dep=C.dep,w=hm(cp&&cp.woke||'07:00'),d=new Date(dep);d.setHours(Math.floor(w),Math.round((w%1)*60),0,0);
+  var wt=d.getTime();if(wt>dep)wt-=864e5;var sl=cp&&cp.slept!=null&&cp.slept!==''?+cp.slept:7.5;if(isNaN(sl))sl=7.5;
+  var p={S:AL.La+(AL.Sw-AL.La)*Math.exp(-AL.kw*16),wk:wt,wi:1,slp:0,sl:sl,tot:0,dh:0};
+  sleepStep(p,clamp(sl,0,14),1);p.sl=sl;
+  wakeStep(p,(dep-wt)/3.6e6);return p;}
 function kadv(k,st,h){if(st==='asleep')return [Math.min(k[0]+20*h,95),95];
   if(st==='awake-car')return [clamp(k[0]-8*h,0,100),clamp(k[1]-10*h,0,100)];
   return [clamp(k[0]-12*h,0,100),Math.min(k[1]+15*h,95)];}
 function kidAsleep(t,C){var h=hod(t);return h>=C.bed||h<C.wake||(h>=C.nap&&h<C.nap+C.napC);}
-function clone(s){return {t:s.t,soc:s.soc,G:s.G.slice(),B:s.B.slice(),K:s.K.slice(),drv:s.drv,seat:s.seat,cont:s.cont};}
-function mindOf(s,w){return w==='G'?s.G[1]:s.B[1];}
+function clone(s){var P={};for(var id in s.P){var p=s.P[id];P[id]={S:p.S,wk:p.wk,wi:p.wi,slp:p.slp,sl:p.sl,tot:p.tot,dh:p.dh||0,nt:p.nt||0};}
+  return {t:s.t,soc:s.soc,P:P,K:s.K.slice(),drv:s.drv,seat:s.seat,cont:s.cont};}
+function kssOf(s,id){return s&&s.P[id]?kss(s.P[id],s.t):9;}
+function k1(x){return (Math.round(x*10)/10).toFixed(1);}
 
 /* ---------------- energy ---------------- */
 function chargeH(s0,s1,C){var h=0,a=Math.min(s1,80)-Math.min(s0,80),b=Math.max(s1,80)-Math.max(s0,80);
@@ -275,87 +392,119 @@ function legEnergy(leg,k,C){var e=C.cons/100*k;
 function posAt(leg,k){if(!leg.pts||!leg.pts.length)return null;return leg.pts[clamp(Math.round(k),0,leg.pts.length-1)];}
 
 /* ---------------- simulation: one leg, one stop at a time ---------------- */
+/* one time step for the adults. o.drv: who is at the wheel (none when parked). o.bed: how well the adults
+   who aren't needed sleep (1 in a hotel bed, AL.parked reclined in a parked car; 0: everyone stays up).
+   o.moving: passengers doze in a moving car (badly) when they're sleepy or it's the middle of the night.
+   While a child is awake, one adult who isn't driving stays up with them; at a night stop they take turns. */
+function crewStep(s,dt,tm,C,o){
+  var free=ADULTS.filter(function(id){return id!==o.drv;}),minder=null;
+  if(KIDS.length&&free.length&&!kidAsleep(tm,C)){
+    if(o.turns&&free.length>1)minder=free[Math.floor(tm/3.6e6)%free.length];
+    else if(SETTLER&&free.indexOf(SETTLER)>=0&&kidAsleep(tm+.5*3.6e6,C))minder=SETTLER;   // bedtime or nap coming: the settler
+    else{var up=free.filter(function(id){return !s.P[id].slp;}),pool=up.length?up:free;
+      minder=pool.reduce(function(a,b){return kss(s.P[b],tm,true)<kss(s.P[a],tm,true)?b:a;});}}
+  var hh=hod(tm),late=hh>=23||hh<5;
+  ADULTS.forEach(function(id){var p=s.P[id];
+    if(id===o.drv){rouse(p,tm);wakeStep(p,dt);p.tot+=dt;p.dh=(p.dh||0)+dt;return;}
+    p.tot=Math.max(0,p.tot-dt*4);   // fifteen minutes off the wheel clears the time-on-task effect
+    var eff=0;
+    if(id!==minder){if(o.bed)eff=o.bed;else if(o.moving&&(p.slp||late||kss(p,tm,true)>=AL.doze))eff=AL.moving;}
+    if(eff){doze(p);sleepStep(p,dt,eff);}else{rouse(p,tm);wakeStep(p,dt);}});}
+function kidStep(s,dt,tm,C,inCar){if(!KIDS.length)return;var asl=kidAsleep(tm,C);
+  s.K=kadv(s.K,asl?'asleep':inCar?'awake-car':'stop-play',dt);if(inCar)s.seat=asl?0:s.seat+dt;else if(!asl)s.seat=0;}
+// the car is parked for h hours (o as in crewStep)
+function idle(s,h,C,o){if(h<=0)return;var n=Math.max(1,Math.round(h*12)),dt=h/n;
+  for(var j=0;j<n;j++){var tm=s.t+(j+.5)*dt*3.6e6;crewStep(s,dt,tm,C,o||{});kidStep(s,dt,tm,C,false);}
+  s.t+=h*3.6e6;}
+function wakeAll(s){ADULTS.forEach(function(id){rouse(s.P[id],s.t);});}
+function restAll(s){ADULTS.forEach(function(id){s.P[id].tot=0;});s.cont=0;}
+// the freshest other driver, as they'd be once awake: who could take over at the next stop
+function spare(s,drv,t){var b=null;DRIVERS.forEach(function(id){if(id===drv)return;var v=kss(s.P[id],t,true);if(!b||v<b.v)b={id:id,v:v};});return b;}
 function driveSim(st,leg,drv,C){
   var s=clone(st),soc0=st.soc,n=Math.max(1,Math.ceil(leg.durH*12)),dt=leg.durH/n,out=[];
   if(s.drv!==drv)s.cont=0; s.drv=drv;
   for(var j=0;j<n;j++){
-    var tm=s.t+dt*1.8e6,k=(j+.5)/n*leg.km,p=posAt(leg,k)||[0,0],dark=isDark(p[0],p[1],tm),asl=kidAsleep(tm,C);
-    var da=dark?'drive-night':'drive-day',pa=asl?'car-sleep':'kid-duty';
-    if(drv==='G'){s.G=adv(s.G,da,dt);s.B=adv(s.B,pa,dt);}else{s.B=adv(s.B,da,dt);s.G=adv(s.G,pa,dt);}
-    s.K=kadv(s.K,asl?'asleep':'awake-car',dt); s.seat=asl?0:s.seat+dt; s.cont+=dt;
+    var tm=s.t+dt*1.8e6,k=(j+.5)/n*leg.km,p=posAt(leg,k)||[0,0],dark=isDark(p[0],p[1],tm),asl=KIDS.length?kidAsleep(tm,C):false;
+    crewStep(s,dt,tm,C,{drv:drv,moving:1});kidStep(s,dt,tm,C,true);s.cont+=dt;
     s.t+=dt*3.6e6; var ke=(j+1)/n*leg.km; s.soc=soc0-legEnergy(leg,ke,C)/C.kwh*100;
-    out.push({k:ke,t:s.t,soc:s.soc,dm:mindOf(s,drv),pm:mindOf(s,drv==='G'?'B':'G'),asl:asl,dark:dark,seat:s.seat,cont:s.cont,h:hod(tm)});}
+    var sp=spare(s,drv,s.t);
+    out.push({k:ke,t:s.t,soc:s.soc,dm:kss(s.P[drv],s.t),pm:sp?sp.v:null,pid:sp?sp.id:null,asl:asl,dark:dark,seat:s.seat,cont:s.cont,h:hod(tm)});}
   return {end:s,samples:out};}
 
-function nightHours(t0,t1,C){var n=0;for(var t=t0;t<t1;t+=6e5){var h=hod(t);if(h>=C.bed||h<C.wake)n+=1/6;}return n;}
-function nextWake(t,C){var d=new Date(t);d.setHours(Math.floor(C.wake),Math.round((C.wake%1)*60),0,0);
+function nextAt(t,hh){var d=new Date(t);d.setHours(Math.floor(hh),Math.round((hh%1)*60),0,0);
   if(d.getTime()<=t)d.setDate(d.getDate()+1);return d.getTime();}
+function nextWake(t,C){return nextAt(t,C.wake);}
+// is t a sensible time to check into a hotel for the night? Evening (from check-in time) to the small hours.
+function hotelTime(t,C){var h=hod(t);return h>=Math.max(C.hIn,17)||h<4;}
 
 /* A stop runs in this order: the border queue first (in the car, someone at the wheel), then the rest of
    the stop. A night stop (hotel or sleep in the car) takes the rest; otherwise charging, a break and a meal
-   overlap, so the stop lasts as long as the longest of them. `dur`, when set, is the whole stop. */
-function stopSim(arr,stop,nextDrv,C){
-  var s=clone(arr),info={},h=0,tg=tagsOf(stop),left=stop.dur?stop.dur/60:null,d=s.drv;
-  if(!tg.length){s.drv=nextDrv;return {s:s,h:0,info:info};}
+   overlap, so the stop lasts as long as the longest of them. `dur`, when set, is the whole stop; a hotel
+   stay ends at its `leave` time (or the trip's) instead. The driver for the next leg is chosen afterwards. */
+function stopSim(arr,stop,C){
+  var s=clone(arr),info={},h=0,tg=tagsOf(stop),left=stop.dur?stop.dur/60:null;
+  if(!tg.length)return {s:s,h:0,info:info};
   if(has(stop,'border')){var rest=tg.length>1,bh=left==null?.75:rest?Math.min(.75,left):left;
     borderQueue(s,bh,stop,C);h+=bh;if(left!=null)left=Math.max(0,left-bh);
-    if(!rest||left===0){s.drv=nextDrv;if(nextDrv!==d)s.cont=0;return {s:s,h:h,info:info};}}
+    if(!rest||(left===0&&!has(stop,'hotel')))return {s:s,h:h,info:info};}
   var target=has(stop,'charge')||has(stop,'hotel')?(stop.chargeTo||(has(stop,'charge')?C.chTo:0)):0,soc0=s.soc;
-  if(has(stop,'hotel'))h+=hotelStay(s,left,C,info);
+  if(has(stop,'hotel'))h+=hotelStay(s,stop,C,info);
   else if(has(stop,'carsleep'))h+=carSleep(s,left,C,info);
-  else h+=shortStop(s,left,stop,target,nextDrv,C);
+  else h+=shortStop(s,left,stop,target,C);
   // charging runs alongside whatever else happens here (overnight at a hotel it simply completes)
   if(target>soc0){var hc=h-(has(stop,'border')?Math.min(.75,h):0);
     s.soc=has(stop,'hotel')?Math.max(soc0,target):socAfter(soc0,Math.max(0,hc-5/60),target,C);
     if(s.soc>soc0+.5)info.charged=[soc0,s.soc];}
-  s.drv=nextDrv;return {s:s,h:h,info:info};}
+  return {s:s,h:h,info:info};}
 function borderQueue(s,h,stop,C){
   var n=Math.max(1,Math.round(h*12)),dt=h/n,d=s.drv;
-  for(var j=0;j<n;j++){var tm=s.t+(j+.5)*dt*3.6e6,asl=kidAsleep(tm,C),da=isDark(stop.lat,stop.lon,tm)?'drive-night':'drive-day',
-      pa=asl?'car-sleep':'kid-duty';
-    if(d==='G'){s.G=adv(s.G,da,dt);s.B=adv(s.B,pa,dt);}else{s.B=adv(s.B,da,dt);s.G=adv(s.G,pa,dt);}
-    s.K=kadv(s.K,asl?'asleep':'awake-car',dt);s.seat=asl?0:s.seat+dt;s.cont+=dt;}
+  for(var j=0;j<n;j++){var tm=s.t+(j+.5)*dt*3.6e6;crewStep(s,dt,tm,C,{drv:d});kidStep(s,dt,tm,C,true);s.cont+=dt;}
   s.t+=h*3.6e6;}
-function hotelStay(s,left,C,info){
-  var ah=hod(s.t),daytime=ah>=C.wake+1&&ah<C.bed-3;
-  var h=left!=null?left:(daytime?8:(nextWake(s.t,C)+75*6e4-s.t)/3.6e6);
-  var t1=s.t+h*3.6e6,nightH=nightHours(s.t,t1,C);
-  info.nightH=nightH;info.night=nightH>=6;
-  if(info.night){s.G=[88,90];s.B=[88,90];s.K=[95,95];}
-  else{ // a daytime room: the kid is up for most of it, so you take turns
-    var n=Math.max(1,Math.round(h*12)),dt=h/n;
-    for(var j=0;j<n;j++){var tm=s.t+j*dt*3.6e6,asl=kidAsleep(tm,C),first=j<n/2;
-      s.G=adv(s.G,asl||first?'car-sleep':'kid-duty',dt);s.B=adv(s.B,asl||!first?'car-sleep':'kid-duty',dt);
-      s.K=kadv(s.K,asl?'asleep':'stop-play',dt);}}
-  s.t=t1;s.seat=0;s.cont=0;return h;}
-/* sleeping in the car: reclined seats, so it never gets you past ~75%. At night it lasts until the kid's
-   wake-up time (at most 9 h); in the day it is a 90-minute nap. While the kid is awake, one adult minds them. */
+/* A hotel night runs from the evening to the next morning, never the other way round. The adults are in
+   bed from their bedtime (or half an hour after arriving, if that's later) until 45 minutes before leaving;
+   leaving is at the stop's own time or the trip's hotel departure time. Without a time of your own, a late
+   arrival leaves later so there's still 7½ hours in bed. Arriving in the daytime still means staying until
+   the morning: the afternoon is spent awake, and the engine warns about it. */
+function hotelStay(s,stop,C,info){
+  var t0=s.t,ah=hod(t0),lv=stop.leave?hm(stop.leave):C.hLeave,own=!!stop.leave,bed;
+  if(ah<lv&&ah<12)bed=t0+.5*3.6e6;                        // arriving after midnight: straight to bed
+  else{var d=new Date(t0);d.setHours(Math.floor(C.aBed),Math.round((C.aBed%1)*60),0,0);if(C.aBed<12)d.setDate(d.getDate()+1);
+    bed=Math.max(t0+.5*3.6e6,d.getTime());}
+  var L=nextAt(bed,lv);if(!own&&L-bed<8.25*3.6e6)L=bed+8.25*3.6e6;
+  var up=Math.max(bed,L-.75*3.6e6);
+  info.early=ah>=lv&&ah<C.hIn;info.arr=ah;info.sleepH=(up-bed)/3.6e6;info.night=info.sleepH>=6;info.nightH=info.sleepH;
+  info.bed=bed;info.up=up;info.leave=L;
+  idle(s,(bed-t0)/3.6e6,C,{});
+  idle(s,(up-bed)/3.6e6,C,{bed:1,turns:1});
+  wakeAll(s);idle(s,(L-up)/3.6e6,C,{});
+  restAll(s);ADULTS.forEach(function(id){s.P[id].dh=0;});s.seat=0;return (L-t0)/3.6e6;}
+/* sleeping in the car, reclined in a parked car: lighter, more broken sleep than a bed (AL.parked). At night
+   it lasts until the kids wake (at most 9 h; without kids, until the hotel departure time). In the daytime it
+   is a power nap: 10 minutes to settle and 20 asleep, short enough to wake without much grogginess. While a
+   child is awake, the adults take turns with them. */
 function carSleep(s,left,C,info){
-  var ah=hod(s.t),night=ah>=C.bed-1||ah<C.wake;
-  var h=left!=null?left:night?Math.min(9,(nextWake(s.t,C)-s.t)/3.6e6):1.5;
-  var n=Math.max(1,Math.round(h*12)),dt=h/n,turn=0;
-  for(var j=0;j<n;j++){var tm=s.t+(j+.5)*dt*3.6e6,asl=kidAsleep(tm,C);
-    if(asl){s.G=adv(s.G,'car-sleep',dt);s.B=adv(s.B,'car-sleep',dt);}
-    else{turn++;var g=(turn%24)<12;s.G=adv(s.G,g?'kid-duty':'car-sleep',dt);s.B=adv(s.B,g?'car-sleep':'kid-duty',dt);}
-    s.K=kadv(s.K,asl?'asleep':'stop-play',dt);}
-  info.carSleep=true;info.nightH=nightHours(s.t,s.t+h*3.6e6,C);
-  s.t+=h*3.6e6;s.seat=0;s.cont=0;return h;}
-function shortStop(s,left,stop,target,nextDrv,C){
+  var ah=hod(s.t),night=ah>=Math.min(C.bed,C.aBed)-1||ah<5,settle=10/60;
+  var h=left!=null?left:night?Math.min(9,(nextAt(s.t,KIDS.length?C.wake:C.hLeave-.75)-s.t)/3.6e6):.5;
+  idle(s,Math.min(settle,h),C,{});idle(s,h-Math.min(settle,h),C,{bed:AL.parked,turns:1});wakeAll(s);
+  info.carSleep=true;info.night=night;info.nightH=Math.max(0,h-settle);
+  restAll(s);if(night)ADULTS.forEach(function(id){s.P[id].dh=0;});s.seat=0;return h;}
+function shortStop(s,left,stop,target,C){
   var need=target>s.soc?chargeH(s.soc,target,C):0,meal=has(stop,'meal');
   var h=left!=null?left:Math.max(need>0?Math.max(.25,need+5/60):0,meal?50/60:0,has(stop,'break')?20/60:0,need>0?0:10/60);
-  var n=Math.max(1,Math.round(h*12)),dt=h/n,act=meal?'meal':'stop-break';
-  for(var j=0;j<n;j++){var tm=s.t+(j+.5)*dt*3.6e6,asl=kidAsleep(tm,C),ka=asl?'car-sleep':'kid-duty';
-    if(nextDrv==='G'){s.G=adv(s.G,act,dt);s.B=adv(s.B,meal&&!asl?act:ka,dt);}else{s.B=adv(s.B,act,dt);s.G=adv(s.G,meal&&!asl?act:ka,dt);}
-    s.K=kadv(s.K,asl?'asleep':'stop-play',dt);if(!asl)s.seat=0;}
-  s.t+=h*3.6e6;if(h>=.25)s.cont=0;return h;}
+  wakeAll(s);idle(s,h,C,{});
+  if(h>=.25)restAll(s);else ADULTS.forEach(function(id){s.P[id].tot*=.5;});
+  return h;}
 
-function chooseDriver(s,stop,leg,C,stopH){
-  if(stop.drv==='G'||stop.drv==='B')return stop.drv;
-  var t0=s.t+(stopH||0)*3.6e6;
-  if(leg&&leg.durH){var a0=kidAsleep(t0,C);
-    if(!a0)for(var x=0;x<leg.durH;x+=1/6)if(kidAsleep(t0+x*3.6e6,C))return 'G'; // driver B settles the kid, so A drives
-  }
-  return s.G[1]>=s.B[1]?'G':'B';}
+/* who drives next: the stop's choice if set; otherwise the most alert driver, sharing the wheel (whoever has
+   driven least since the last night's sleep) when drivers are within half a KSS point of each other. The adult
+   who settles the kids doesn't drive a leg on which a child falls asleep, when someone else can. */
+function chooseDriver(s,stop,leg,C){
+  if(stop.drv&&DRIVERS.indexOf(stop.drv)>=0)return stop.drv;
+  var c=DRIVERS.slice(),t0=s.t;
+  if(c.length>1&&SETTLER&&c.indexOf(SETTLER)>=0&&KIDS.length&&leg&&leg.durH&&!kidAsleep(t0,C)){
+    for(var x=0;x<leg.durH;x+=1/6)if(kidAsleep(t0+x*3.6e6,C)){c.splice(c.indexOf(SETTLER),1);break;}}
+  var v={};c.forEach(function(id){v[id]=kss(s.P[id],t0,true);});var best=Math.min.apply(null,c.map(function(id){return v[id];}));
+  return c.filter(function(id){return v[id]<=best+.5;}).reduce(function(a,b){return (s.P[b].dh||0)<(s.P[a].dh||0)-1e-6?b:a;});}
 
 function legOf(i){var a=T.stops[i],b=T.stops[i+1];return a&&b?CACHE[lk(a,b)]:null;}
 function lk(a,b){return a.lat.toFixed(5)+','+a.lon.toFixed(5)+'>'+b.lat.toFixed(5)+','+b.lon.toFixed(5);}
@@ -366,11 +515,13 @@ function recompute(){
   for(var i=0;i<T.stops.length;i++){
     var stop=T.stops[i],leg=legOf(i),ok=leg&&leg.status==='ok';
     stop._arr=null;stop._dep=null;stop._info=null;
-    if(i===0){st={t:C.dep,soc:C.soc0,G:[C.gS,C.gS],B:[C.bS,C.bS],K:[95,90],drv:'G',seat:0,cont:0};
+    if(i===0){var P={};ADULTS.forEach(function(id){P[id]=person0(CREW.filter(function(p){return p.id===id;})[0],C);});
+      st={t:C.dep,soc:C.soc0,P:P,K:[95,90],drv:DRIVERS[0],seat:0,cont:0};
       st.drv=chooseDriver(st,stop,ok?leg:null,C);stop._dep=clone(st);}
     else{if(!st)break;stop._arr=clone(st);
-      var nd=chooseDriver(st,stop,ok?leg:null,C,stopSim(st,stop,'G',C).h),r=stopSim(st,stop,nd,C);
-      stop._info=r.info;stop._h=r.h;st=r.s;stop._dep=clone(st);}
+      var r=stopSim(st,stop,C),d0=r.s.drv;st=r.s;stop._info=r.info;stop._h=r.h;
+      if(i<T.stops.length-1){st.drv=chooseDriver(st,stop,ok?leg:null,C);if(st.drv!==d0)st.cont=0;}
+      stop._dep=clone(st);}
     if(i===T.stops.length-1)break;
     if(!ok){st=null;continue;}
     var d=driveSim(st,leg,st.drv,C);leg._sim={dep:clone(st),arr:d.end,samples:d.samples,drv:st.drv};
@@ -378,44 +529,52 @@ function recompute(){
 }
 
 /* ---------------- hazard engine: facts, not opinions ---------------- */
+/* where the sun goes down or comes up on a leg (sun 6° below the horizon at the car) */
+function sunTurns(leg){var sm=leg._sim?leg._sim.samples:[],out=[];
+  for(var j=1;j<sm.length;j++)if(sm[j].dark!==sm[j-1].dark)out.push({k:sm[j-1].k,t:sm[j-1].t,dark:sm[j].dark});
+  return out;}
 function hazards(i,C){
-  var A=T.stops[i],B=T.stops[i+1],leg=legOf(i),S=leg._sim,sm=S.samples,hz=[],drv=S.drv,oth=drv==='G'?'B':'G';
+  var A=T.stops[i],B=T.stops[i+1],leg=legOf(i),S=leg._sim,sm=S.samples,hz=[],drv=S.drv,last=i+1===T.stops.length-1;
   function add(sev,text,k,code,x){hz.push({sev:sev,text:text,k:k,code:code||'',x:x});}
   // battery
   var resK=null,minSoc=100;
   for(var j=0;j<sm.length;j++){minSoc=Math.min(minSoc,sm[j].soc);if(resK===null&&sm[j].soc<C.res)resK=sm[j].k;}
   var fast=(leg.chargers||[]).filter(function(c){return c.dc===true;});
   if(resK!==null){
-    var before=fast.filter(function(c){return c.k<resK-3;}),last=before[before.length-1];
+    var before=fast.filter(function(c){return c.k<resK-3;}),lastc=before[before.length-1];
     add('high','Battery drops below '+C.res+'% at km '+Math.round(resK)+' of '+Math.round(leg.km)+
       (minSoc<0?' and runs out before '+esc(B.name)+'.':'.')+
-      (leg.chargers?(last?' Last fast charger before then: '+esc(last.name)+' (km '+Math.round(last.k)+(last.kw?', '+last.kw+' kW':'')+').':' The charger data has no fast charger before then.'):(leg.chargersErr?' (The charger search failed, so retry it.)':' (Charger search still running.)')),resK,'battery');
+      (leg.chargers?(lastc?' Last fast charger before then: '+esc(lastc.name)+' (km '+Math.round(lastc.k)+(lastc.kw?', '+lastc.kw+' kW':'')+').':' The charger data has no fast charger before then.'):(leg.chargersErr?' (The charger search failed, so retry it.)':' (Charger search still running.)')),resK,'battery');
   }else if(S.arr.soc<C.res+8)add('med','Arrives with only '+pct(S.arr.soc)+' battery. A detour or queue eats the margin.',leg.km,'lowarrive');
   if((has(B,'charge')||(has(B,'hotel')&&B.chargeTo>0))&&leg.chargers){
     var near=null;(leg.chargers||[]).forEach(function(c){var d=hav(c.lat,c.lon,B.lat,B.lon);if(d<0.8&&(!near||d<near.d))near={c:c,d:d};});
     if(!near)add('high','No fast charger is listed within 800 m of this stop. Tap a green charger dot on the map to put the stop on a real station.',leg.km,'nocharger');
     else if(near.c.dc!==true&&has(B,'charge'))add('med','The charger here ('+esc(near.c.name)+') isn\'t tagged as fast DC. Check PlugShare first.',leg.km);
-    else if(has(B,'charge')&&near.c.kw&&near.c.kw<100)add('info','The charger here ('+esc(near.c.name)+') tops out at '+near.c.kw+' kW. Charging takes longer than your '+cfg().kw+' kW setting assumes.',leg.km);}
-  // crew
-  var fk=null,ak=null,both=false;
-  sm.forEach(function(x){if(fk===null&&x.dm<C.floor){fk=x;both=x.pm<C.floor;}if(ak===null&&x.dm<C.abort)ak=x;});
-  if(ak)add('high',NAME[drv]+' hits the '+C.abort+'% abort level at km '+Math.round(ak.k)+' ('+fmt(ak.t)+').',ak.k,'abort',{both:ak.pm<C.floor});
-  else if(fk)add(both?'high':'med',NAME[drv]+' reaches the '+C.floor+'% swap floor at km '+Math.round(fk.k)+' ('+fmt(fk.t)+')'+
-    (both?', and '+NAME[oth]+' is under it too. Nobody is fresh enough to take over.':'. Add a stop before then and swap.'),fk.k,'floor',{both:both});
-  var dm0=mindOf(S.dep,drv);if(dm0<C.floor)add('high',NAME[drv]+' starts this leg at '+pct(dm0)+' mind, already under the floor.',0,'startlow');
-  if(S.arr.G[1]<C.floor&&S.arr.B[1]<C.floor)add('high','You both arrive under '+C.floor+'% (G '+pct(S.arr.G[1])+', B '+pct(S.arr.B[1])+'). This needs to be a hotel.',leg.km,'botharrive');
+    else if(has(B,'charge')&&near.c.kw&&near.c.kw<100)add('info','The charger here ('+esc(near.c.name)+') tops out at '+near.c.kw+' kW. Charging takes longer than your '+C.kw+' kW setting assumes.',leg.km);}
+  // crew: sleepiness on the Karolinska scale (KSS), predicted by the alertness model
+  var fk=null,ak=null,both=false,solo=DRIVERS.length<2;
+  sm.forEach(function(x){if(fk===null&&x.dm>=C.swap){fk=x;both=x.pm==null||x.pm>=C.swap;}if(ak===null&&x.dm>=C.stopK)ak=x;});
+  if(ak)add('high',NAME[drv]+' reaches KSS '+C.stopK+' (sleepy, fighting to stay awake) at km '+Math.round(ak.k)+' ('+fmt(ak.t)+'). Drivers this sleepy drift out of lane; stop before then.',
+    ak.k,'abort',{both:ak.pm==null||ak.pm>=C.swap});
+  else if(fk)add(both?'high':'med',NAME[drv]+' reaches KSS '+C.swap+' (sleepy) at km '+Math.round(fk.k)+' ('+fmt(fk.t)+')'+
+    (both?(solo?'. Nobody else drives, so this needs a rest stop before then.':', and no other driver is fresh enough to take over.'):
+      '. Stop before then and let '+NAME[fk.pid]+' drive.'),fk.k,'floor',{both:both});
+  var dm0=kss(S.dep.P[drv],S.dep.t);if(dm0>=C.swap)add('high',NAME[drv]+' starts this leg already at KSS '+k1(dm0)+'.',0,'startlow');
+  if(!last&&DRIVERS.every(function(id){return kss(S.arr.P[id],S.arr.t,true)>=C.swap;}))
+    add('high',(solo?NAME[drv]+' arrives':'Every driver arrives')+' sleepy (KSS '+DRIVERS.map(function(id){return NAME[id]+' '+k1(kss(S.arr.P[id],S.arr.t,true));}).join(', ')+'). Make this a night\'s sleep or a nap.',leg.km,'botharrive');
   var st=sm.filter(function(x){return x.cont>C.stint;})[0];
-  if(st)add('med',NAME[drv]+' passes '+Math.round(C.stint*60)+' min at the wheel without a break at km '+Math.round(st.k)+'.',st.k,'stint');
-  var dk=sm.filter(function(x){return x.dark;}).length*leg.durH/sm.length,
-      lowc=sm.filter(function(x){return x.dark&&x.h>=2&&x.h<5;}).length*leg.durH/sm.length;
-  if(lowc>0.2)add('med',dur(lowc)+' of driving in the 02:00–05:00 low, when the model goes easy on you. You\'ll feel worse than the numbers say.',null);
-  else if(dk>0.3)add('info',dur(dk)+' of this leg is in the dark (night drain −7 mind/h).',null);
-  // the kid
-  var sk=sm.filter(function(x){return x.seat>C.seat;})[0];
-  if(sk)add('med',KID+' has been awake in the seat for '+Math.round(C.seat*60)+' min by km '+Math.round(sk.k)+'. That\'s meltdown territory. Plan a stop where '+KID+' can run.',sk.k,'seat');
-  var fa=null;for(var j2=1;j2<sm.length;j2++)if(sm[j2].asl&&!sm[j2-1].asl){fa=sm[j2];break;}
-  if(!fa&&sm.length&&sm[0].asl&&!kidAsleep(S.dep.t,C))fa=sm[0];
-  if(fa&&drv==='B')add('med',KID+' falls asleep around km '+Math.round(fa.k)+' while '+NAME.B+' is driving. '+NAME.B+' is the one who settles '+KID+', so '+NAME.G+' should drive this leg.',fa.k,'kiddrv');
+  if(st)add('med',NAME[drv]+' passes '+Math.round(C.stint*60)+' min at the wheel without a 15-minute break at km '+Math.round(st.k)+'.',st.k,'stint');
+  var per=leg.durH/sm.length,dk=sm.filter(function(x){return x.dark;}).length*per,
+      lowc=sm.filter(function(x){return x.h<6;}).length*per;
+  if(lowc>0.2)add('med',dur(lowc)+' of driving between midnight and 06:00, when sleep-related crashes peak and the alertness model is at its lowest.',null);
+  else if(dk>0.3)add('info',dur(dk)+' of this leg is in the dark.',null);
+  // the kids
+  if(KIDS.length){
+    var sk=sm.filter(function(x){return x.seat>C.seat;})[0];
+    if(sk)add('med',KID+' '+kidVerb('has','have')+' been awake in the seat for '+Math.round(C.seat*60)+' min by km '+Math.round(sk.k)+'. That\'s meltdown territory. Plan a stop where '+kidVerb('they','they')+' can run.',sk.k,'seat');
+    var fa=null;for(var j2=1;j2<sm.length;j2++)if(sm[j2].asl&&!sm[j2-1].asl){fa=sm[j2];break;}
+    if(!fa&&sm.length&&sm[0].asl&&!kidAsleep(S.dep.t,C))fa=sm[0];
+    if(fa&&SETTLER&&drv===SETTLER&&!solo)add('med',KID+' '+kidVerb('falls','fall')+' asleep around km '+Math.round(fa.k)+' while '+NAME[SETTLER]+' is driving. '+NAME[SETTLER]+' is the one who settles '+KID+', so someone else should drive this leg.',fa.k,'kiddrv');}
   // borders
   var bs=leg.borders||[],ccA=A.cc,ccB=B.cc;
   if(bs.length){bs.forEach(function(b){
@@ -435,30 +594,29 @@ function hazards(i,C){
     if(w.snow>0.2)add('high','Snow forecast near km '+Math.round(w.k)+' when you pass ('+w.snow.toFixed(1)+' cm/h, '+Math.round(w.temp)+' °C).',w.k);
     else if(w.temp<=0&&w.prec>0.1)add('high','Freezing rain or black ice risk near km '+Math.round(w.k)+' ('+Math.round(w.temp)+' °C with precipitation).',w.k);
     else if(w.temp<=-5)add('info',Math.round(w.temp)+' °C near km '+Math.round(w.k)+'. Expect more consumption than your winter figure.',w.k);});}
-  // hotel placement
-  if(has(B,'hotel')&&B._info&&!B._info.night)add('high','This hotel stay falls in the daytime ('+dur(B._info.nightH||0)+
-    ' of '+KID+'\'s night inside it). You won\'t get a real night\'s sleep. The model only resets you on a night stay.',leg.km,'hotelday');
+  // hotel timing: a hotel night runs from the evening to the morning
+  var bi=B._info;
+  if(has(B,'hotel')&&bi&&bi.early)add(last?'info':'med','You reach this hotel at '+fmt(S.arr.t)+', before the '+hhmm(C.hIn)+' check-in. A hotel night runs from the evening to the morning'+
+    (last?'.':', so the afternoon here is lost (you leave '+fmt(bi.leave)+'). Drive on and put the hotel further along, or make this a break.'),leg.km,'hotelearly');
+  if(has(B,'hotel')&&bi&&!last&&bi.sleepH<6.5)add('med','Only '+dur(bi.sleepH)+' in bed here (arrive '+fmt(S.arr.t)+', leave '+fmt(bi.leave)+'). Leave later, or stop for the night earlier.',leg.km,'hotelshort');
   if(!tagsOf(A).length&&i>0&&A._arr&&A._arr.drv!==drv)add('med','The driver changes at a pass-through point. Make it a real stop.',0,'viaswap');
   var rank={high:0,med:1,info:2};hz.sort(function(a,b){return rank[a.sev]-rank[b.sev];});
   return hz;}
+function hhmm(h){var m=Math.round(h*60)%1440;return ('0'+Math.floor(m/60)).slice(-2)+':'+('0'+m%60).slice(-2);}
 
 /* ---------------- range from a point ---------------- */
-/* How far could you go from this state? Battery: to the reserve with no charging. Crew: keep
-   driving and swap whenever the driver hits the floor, charging when the battery needs it, until
-   neither of you is above the floor. The kid's limit is reported, not enforced. */
+/* How far could you go from this state? Battery: to the reserve with no charging. Crew: keep driving,
+   handing over when the driver reaches the swap level (with a 15-minute stop) and charging when the
+   battery needs it, until no driver is under the swap level. The kids' limit is reported, not enforced. */
 function rangeCalc(s0,lat,lon,v,C){
   var bat=Math.max(0,(s0.soc-C.res)/100*C.kwh/(C.cons/100));
   var s=clone(s0),km=0,el=0,dt=1/12,charges=0,kidKm=null,ended='';
   for(var g=0;g<36*12;g++){
-    var d=s.drv,o=d==='G'?'B':'G';
-    if(mindOf(s,d)<C.floor){if(mindOf(s,o)>=C.floor){s.drv=o;s.cont=0;continue;}ended='both';break;}
-    if(s.soc<=C.res){var ch=chargeH(s.soc,C.chTo,C)+5/60,n=Math.max(1,Math.round(ch*12));
-      for(var j=0;j<n;j++){var ta=s.t+j*dt*3.6e6,a=kidAsleep(ta,C),od=s.drv==='G'?'B':'G';
-        s[s.drv]=adv(s[s.drv],'stop-break',ch/n);s[od]=adv(s[od],a?'car-sleep':'kid-duty',ch/n);s.K=kadv(s.K,a?'asleep':'stop-play',ch/n);}
-      s.soc=C.chTo;s.t+=ch*3.6e6;el+=ch;charges++;s.seat=0;continue;}
-    var tm=s.t+dt*1.8e6,asl=kidAsleep(tm,C),da=isDark(lat,lon,tm)?'drive-night':'drive-day';
-    s[d]=adv(s[d],da,dt);s[o]=adv(s[o],asl?'car-sleep':'kid-duty',dt);s.K=kadv(s.K,asl?'asleep':'awake-car',dt);
-    s.seat=asl?0:s.seat+dt;if(kidKm===null&&s.seat>C.seat)kidKm=km;
+    var d=s.drv;
+    if(kss(s.P[d],s.t)>=C.swap){var sp=spare(s,d,s.t);if(sp&&sp.v<C.swap){idle(s,.25,C,{});s.drv=sp.id;s.cont=0;el+=.25;continue;}ended='both';break;}
+    if(s.soc<=C.res){var ch=chargeH(s.soc,C.chTo,C)+5/60;idle(s,ch,C,{});restAll(s);s.soc=C.chTo;el+=ch;charges++;s.seat=0;continue;}
+    var tm=s.t+dt*1.8e6;crewStep(s,dt,tm,C,{drv:d,moving:1});kidStep(s,dt,tm,C,true);s.cont+=dt;
+    if(KIDS.length&&kidKm===null&&s.seat>C.seat)kidKm=km;
     km+=v*dt;s.soc-=v*dt*C.cons/100/C.kwh*100;s.t+=dt*3.6e6;el+=dt;}
   if(!ended)ended='36h';
   return {bat:bat,crew:km,crewT:s.t,charges:charges,kidKm:kidKm,ended:ended,el:el};}
@@ -476,9 +634,9 @@ function clearRings(){RING={feats:[],center:null};ringSeq++;setRings();}
 function drawRange(lat,lon,s0,label,v){
   var C=cfg(),r=rangeCalc(s0,lat,lon,v||90,C),seq=++ringSeq;
   var html='<div class="rng"><b>From '+esc(label)+'</b> · '+fmt(s0.t)+'<br>'+
-    'Battery '+pct(s0.soc)+' · '+esc(NAME.G)+' '+pct(s0.G[1])+' · '+esc(NAME.B)+' '+pct(s0.B[1])+' mind<br>'+
+    'Battery '+pct(s0.soc)+' · sleepiness (KSS) '+DRIVERS.map(function(id){return esc(NAME[id])+' '+k1(kss(s0.P[id],s0.t));}).join(' · ')+'<br>'+
     '<span class="k" style="background:#1f9d6a"></span><b>'+Math.round(r.bat)+' km</b> on this charge (down to '+C.res+'%)<br>'+
-    '<span class="k" style="background:#7a4fc4"></span><b>'+Math.round(r.crew)+' km</b> before you\'re both under '+C.floor+'%'+
+    '<span class="k" style="background:#7a4fc4"></span><b>'+Math.round(r.crew)+' km</b> before '+(DRIVERS.length>1?'every driver is':esc(NAME[DRIVERS[0]])+' is')+' at KSS '+C.swap+' (sleepy)'+
     (r.ended==='36h'?' (still fine after 36 h)':', about '+fmt(r.crewT))+
     (r.charges?', with '+r.charges+' charge stop'+(r.charges>1?'s':'')+' assumed':'')+'<br>'+
     (r.kidKm!==null?esc(KID)+' needs out of the seat after about <b>'+Math.round(r.kidKm)+' km</b><br>':'')+
@@ -647,12 +805,16 @@ function fetchLeg(key,a,b){
   .catch(function(e){leg._busy=0;leg.status='err';leg.err=e.message||'routing failed';render();});}
 
 /* ---------------- the hazard agent ---------------- */
-function sys(){return 'You are the hazard officer for ONE leg of a family road trip in an electric car (VW ID.7), driven by two adults, '+
- NAME.G+' and '+NAME.B+', with their small child '+KID+'. You receive the fact sheet the trip engine computed for this leg. The engine has '+
+function sys(){var dr=DRIVERS.map(function(id){return NAME[id];}),pas=ADULTS.filter(function(id){return DRIVERS.indexOf(id)<0;}).map(function(id){return NAME[id];});
+ return 'You are the hazard officer for ONE leg of a family road trip in an electric car (VW ID.7). Drivers: '+dr.join(', ')+'.'+
+ (pas.length?' Adult passengers who do not drive: '+pas.join(', ')+'.':'')+(KIDS.length?' Children: '+KID+'.':'')+
+ ' You receive the fact sheet the trip engine computed for this leg. The engine has '+
  'already done all the arithmetic: do not recompute numbers, and never invent places, chargers, border posts, distances or '+
- 'coordinates. Only name places that appear in the JSON, and prefer chargers with a higher max_kw. The family\'s rules: the driver hands over when their mind battery '+
- 'reaches 40%; if both adults are below 35%, they stop at a hotel; '+NAME.B+' settles '+KID+' whenever the child falls asleep, so '+NAME.B+' should not '+
- 'be at the wheel then; night stints stay at or under about 2.5 h.\n'+
+ 'coordinates. Only name places that appear in the JSON, and prefer chargers with a higher max_kw. Sleepiness is on the Karolinska '+
+ 'Sleepiness Scale (KSS, 1 very alert to 9 fighting sleep), predicted with the three-process model of alertness. The family\'s rules: '+
+ 'the driver hands over before reaching KSS '+cfg().swap+'; nobody drives at KSS '+cfg().stopK+' or above, which means a nap or a night\'s sleep; '+
+ (SETTLER&&KIDS.length?NAME[SETTLER]+' settles '+KID+' to sleep, so '+NAME[SETTLER]+' should not be at the wheel then; ':'')+
+ 'a hotel night runs from evening to morning; a 15-minute break at least every '+Math.round(cfg().stint*60)+' min.\n'+
  'Write the briefing as at most 5 lines starting with "- ", most serious first. Each line says what the hazard is, where or when '+
  '(km into the leg, clock time), and the concrete fix (for example: charge at a named charger from the list, swap at km X, add a '+
  'border stop). Finish with one line: "Verdict: go", "Verdict: go with changes" or "Verdict: don\'t". If you add general knowledge '+
@@ -660,8 +822,8 @@ function sys(){return 'You are the hazard officer for ONE leg of a family road t
  'under 110 words. If the leg is genuinely fine, say so in one line and give the verdict.';}
 function facts(key){
   var i=-1;for(var x=0;x<T.stops.length-1;x++)if(lk(T.stops[x],T.stops[x+1])===key)i=x;if(i<0)return null;
-  var A=T.stops[i],B=T.stops[i+1],leg=CACHE[key],S=leg._sim,C=cfg(),sm=S.samples,drv=S.drv,oth=drv==='G'?'B':'G';
-  var fk=sm.filter(function(s){return s.dm<C.floor;})[0],ak=sm.filter(function(s){return s.dm<C.abort;})[0],
+  var A=T.stops[i],B=T.stops[i+1],leg=CACHE[key],S=leg._sim,C=cfg(),sm=S.samples,drv=S.drv;
+  var fk=sm.filter(function(s){return s.dm>=C.swap;})[0],ak=sm.filter(function(s){return s.dm>=C.stopK;})[0],
       rk=sm.filter(function(s){return s.soc<C.res;})[0],fa=null;
   for(var j=1;j<sm.length;j++)if(sm[j].asl&&!sm[j-1].asl){fa=sm[j];break;}
   var fast=(leg.chargers||[]).filter(function(c){return c.dc===true;});
@@ -669,16 +831,18 @@ function facts(key){
   var dest=null;(leg.chargers||[]).forEach(function(c){var d=hav(c.lat,c.lon,B.lat,B.lon);if(d<0.8&&(!dest||d<dest.d))dest={name:c.name,dc:c.dc,d:d};});
   var mx=leg.elev&&leg.elev.length?leg.elev.reduce(function(a,b){return b.h>a.h?b:a;}):null;
   return {leg:{number:i+1,from:A.name,to:B.name,destination_stop_type:tagText(B),km:Math.round(leg.km),drive_time:dur(leg.durH),
-      depart:fmt(S.dep.t),arrive:fmt(S.arr.t),driver:NAME[drv],passenger:NAME[oth],countries:[A.cc,B.cc],
+      depart:fmt(S.dep.t),arrive:fmt(S.arr.t),driver:NAME[drv],other_drivers:DRIVERS.filter(function(x){return x!==drv;}).map(function(x){return NAME[x];}),
+      sun:sunTurns(leg).map(function(x){return {km:Math.round(x.k),time:fmt(x.t),event:x.dark?'dusk':'dawn'};}),countries:[A.cc,B.cc],
       dark_hours:+(sm.filter(function(s){return s.dark;}).length*leg.durH/sm.length).toFixed(1),
       highest_point_m:mx?Math.round(mx.h):'unknown',highest_point_km:mx?mx.k:null,
       border_posts_on_route:(leg.borders||[]).map(function(b){return {name:b.name,km:b.k};})},
     battery:{depart_pct:Math.round(S.dep.soc),arrive_pct:Math.round(S.arr.soc),reserve_pct:C.res,
       below_reserve_at_km:rk?Math.round(rk.k):null,usable_kwh:C.kwh,winter_consumption_kwh_per_100km:C.cons},
-    crew:{driver_mind_depart:Math.round(mindOf(S.dep,drv)),driver_mind_arrive:Math.round(mindOf(S.arr,drv)),
-      passenger_mind_arrive:Math.round(mindOf(S.arr,oth)),driver_below_40_at:fk?{km:Math.round(fk.k),time:fmt(fk.t)}:null,
-      driver_below_35_at:ak?{km:Math.round(ak.k),time:fmt(ak.t)}:null},
-    alper:{asleep_at_depart:kidAsleep(S.dep.t,C),asleep_at_arrive:kidAsleep(S.arr.t,C),falls_asleep_at_km:fa?Math.round(fa.k):null,
+    crew:{driver_kss_depart:+k1(kss(S.dep.P[drv],S.dep.t)),driver_kss_arrive:+k1(kss(S.arr.P[drv],S.arr.t)),
+      kss_on_arrival:ADULTS.reduce(function(o,id){o[NAME[id]]=+k1(kss(S.arr.P[id],S.arr.t,true));return o;},{}),
+      driver_reaches_swap_level_at:fk?{km:Math.round(fk.k),time:fmt(fk.t),kss:C.swap}:null,
+      driver_reaches_stop_level_at:ak?{km:Math.round(ak.k),time:fmt(ak.t),kss:C.stopK}:null},
+    kids:!KIDS.length?'none':{names:KID,asleep_at_depart:kidAsleep(S.dep.t,C),asleep_at_arrive:kidAsleep(S.arr.t,C),falls_asleep_at_km:fa?Math.round(fa.k):null,
       longest_awake_in_seat_min:Math.round(Math.max.apply(null,sm.map(function(s){return s.seat;}))*60),seat_limit_min:Math.round(C.seat*60)},
     charger_search:leg.chargers?'done ('+(leg.chargerSrc==='ocm'?'Open Charge Map data':'OpenStreetMap')+', within 1.5 km of the road)':(leg.chargersErr?'FAILED, charger list unknown':'still running, charger list unknown'),
     fast_chargers_on_route:fast.map(function(c){return {name:c.name,operator:c.op||undefined,km:c.k,max_kw:c.kw||'unknown'};}),
@@ -686,7 +850,7 @@ function facts(key){
     charger_within_800m_of_destination:dest?{name:dest.name,fast_dc:dest.dc}:null,
     weather:leg.wx&&leg.wx.pts?leg.wx.pts.map(function(w){return {km:Math.round(w.k),temp_c:w.temp,snow_cm_h:w.snow,precip_mm_h:w.prec};}):(leg.wx&&leg.wx.none)||'unknown',
     engine_hazards:(leg._hz||[]).map(function(h){return h.sev+': '+h.text.replace(/<[^>]+>/g,'');})};}
-function sig(f){return JSON.stringify([f.leg.depart,f.leg.driver,f.battery.arrive_pct,f.crew.driver_mind_arrive,f.leg.to,f.engine_hazards.length]);}
+function sig(f){return JSON.stringify([f.leg.depart,f.leg.driver,f.battery.arrive_pct,f.crew.driver_kss_arrive,f.leg.to,f.engine_hazards.length]);}
 var SDK=null;
 function sdk(){if(!SDK)SDK=import(SDK_URL).then(function(m){return m.default||m.Anthropic;});return SDK;}
 function key(){return ($('aKey').value||'').trim();}
@@ -726,8 +890,7 @@ var RASTER={version:8,sources:{osm:{type:'raster',tiles:['https://tile.openstree
   layers:[{id:'osm',type:'raster',source:'osm'}]};
 var OCM_ATTR='Chargers: <a href="https://openchargemap.org" target="_blank" rel="noopener">Open Charge Map</a> &amp; providers (CC BY 4.0 / CC0)';
 var ALLZ=7,MAPOK=false,baseDark=null,POP=null,TIP=null,CHG=[],markerHit=0;
-var MK={stops:[],haz:[]},VIS={route:true,stops:true,chargers:true,hazards:true};
-var COL={G:{d:'#2f6fb3',n:'#5b3fa0'},B:{d:'#d9822b',n:'#c0392b'}};
+var MK={stops:[],hazards:[],sun:[]},VIS={route:true,stops:true,chargers:true,hazards:true,sun:true};
 var map=new maplibregl.Map({container:'map',center:[17.5,45.2],zoom:3.2,attributionControl:false,
   style:{version:8,sources:{},layers:[{id:'bg',type:'background',paint:{'background-color':'#dfe6ea'}}]},
   dragRotate:false,pitchWithRotate:false,touchPitch:false});
@@ -738,7 +901,7 @@ map.addControl(new maplibregl.ScaleControl({unit:'metric',maxWidth:120}),'bottom
 map.addControl(new maplibregl.AttributionControl({compact:true,customAttribution:OCM_ATTR}),'bottom-right');
 function LayerCtl(){}
 LayerCtl.prototype.onAdd=function(){var d=document.createElement('div');d.className='maplibregl-ctrl maplibregl-ctrl-group lyr';
-  d.innerHTML=[['route','Route'],['stops','Stops'],['chargers','Fast chargers'],['hazards','Hazards']].map(function(x){
+  d.innerHTML=[['route','Route'],['sun','Day / night'],['stops','Stops'],['chargers','Fast chargers'],['hazards','Hazards']].map(function(x){
     return '<label><input type="checkbox" data-v="'+x[0]+'"'+(VIS[x[0]]?' checked':'')+'> '+x[1]+'</label>';}).join('');
   d.addEventListener('change',function(e){var v=e.target.getAttribute('data-v');if(!v)return;VIS[v]=e.target.checked;applyVis();});
   this._d=d;return d;};
@@ -759,6 +922,8 @@ map.on('style.load',function(){
   map.addLayer({id:'rings-fill',type:'fill',source:'rings',filter:['==',['get','kind'],'road'],paint:{'fill-color':['get','c'],'fill-opacity':0.07}});
   map.addLayer({id:'rings-road',type:'line',source:'rings',filter:['==',['get','kind'],'road'],paint:{'line-color':['get','c'],'line-width':2.5}});
   map.addLayer({id:'rings-crow',type:'line',source:'rings',filter:['==',['get','kind'],'crow'],paint:{'line-color':['get','c'],'line-width':2,'line-dasharray':[2,2]}});
+  map.addLayer({id:'route-night',type:'line',source:'route',filter:['==',['get','n'],1],layout:{'line-join':'round','line-cap':'round'},
+    paint:{'line-color':'#0c1230','line-width':11,'line-opacity':0.85}});
   map.addLayer({id:'route',type:'line',source:'route',layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':['get','c'],'line-width':5,'line-opacity':0.9}});
   if(!map.getSource('allch'))map.addSource('allch',{type:'geojson',data:ALLF||FC([])});
   // all chargers, route or not, once zoomed in enough for them to be useful (and cheap to draw)
@@ -770,9 +935,8 @@ map.on('style.load',function(){
     paint:{'circle-radius':5,'circle-color':'#ffffff','circle-stroke-color':'#111111','circle-stroke-width':2}});
   MAPOK=true;applyVis();drawMap();setRings();});
 function applyVis(){
-  if(MAPOK)[['route','route'],['chargers','chargers'],['allch','chargers']].forEach(function(x){if(map.getLayer(x[0]))map.setLayoutProperty(x[0],'visibility',VIS[x[1]]?'visible':'none');});
-  MK.stops.forEach(function(m){m.getElement().style.display=VIS.stops?'':'none';});
-  MK.haz.forEach(function(m){m.getElement().style.display=VIS.hazards?'':'none';});}
+  if(MAPOK)[['route','route'],['route-night','sun'],['chargers','chargers'],['allch','chargers']].forEach(function(x){if(map.getLayer(x[0]))map.setLayoutProperty(x[0],'visibility',VIS[x[1]]?'visible':'none');});
+  Object.keys(MK).forEach(function(g){MK[g].forEach(function(m){m.getElement().style.display=VIS[g]?'':'none';});});}
 function showPopup(lat,lon,content){closePopup();
   POP=new maplibregl.Popup({maxWidth:'310px',focusAfterOpen:false}).setLngLat([lon,lat]);
   if(typeof content==='string')POP.setHTML(content);else POP.setDOMContent(content);
@@ -834,12 +998,12 @@ function addStop(lat,lon,tags,name,at){
     .catch(function(){});
   ensureLegs();recompute();render();save();}
 
-function lineF(pts,c){return {type:'Feature',properties:{c:c},geometry:{type:'LineString',coordinates:pts.map(function(p){return [p[1],p[0]];})}};}
+function lineF(pts,c,n){return {type:'Feature',properties:{c:c,n:n?1:0},geometry:{type:'LineString',coordinates:pts.map(function(p){return [p[1],p[0]];})}};}
 function addMarker(lat,lon,el,group){var m=new maplibregl.Marker({element:el}).setLngLat([lon,lat]).addTo(map);
   el.addEventListener('mousedown',function(){markerHit=Date.now();});el.addEventListener('touchstart',function(){markerHit=Date.now();},{passive:true});
-  (group==='stops'?MK.stops:MK.haz).push(m);el.style.display=VIS[group]?'':'none';return m;}
+  MK[group].push(m);el.style.display=VIS[group]?'':'none';return m;}
 function drawMap(){
-  MK.stops.forEach(function(m){m.remove();});MK.haz.forEach(function(m){m.remove();});MK={stops:[],haz:[]};
+  Object.keys(MK).forEach(function(g){MK[g].forEach(function(m){m.remove();});});MK={stops:[],hazards:[],sun:[]};
   var routeF=[],chF=[];CHG=[];
   T.stops.forEach(function(s,i){
     var el=document.createElement('div');el.className='lbl';el.style.width='24px';el.style.height='24px';el.textContent=String(i+1);el.title=s.name;
@@ -852,11 +1016,18 @@ function drawMap(){
       var big=ch.kw>=150,mid=ch.kw>=50;
       chF.push({type:'Feature',properties:{i:CHG.length,r:ch.dc!==true?4:big?7:mid?6:5,c:ch.dc!==true?'#8a9399':big?'#0b6b45':'#1f9d6a'},
         geometry:{type:'Point',coordinates:[ch.lon,ch.lat]}});CHG.push(ch);});
-    var S=leg._sim,sm=S?S.samples:[],c=COL[S?S.drv:'G'],k0=0;
+    var S=leg._sim,sm=S?S.samples:[],c=S?dcol(S.drv):'#888888',k0=0;
     if(!sm.length){routeF.push(lineF(leg.pts,'#888888'));continue;}
+    // the driver's colour all along; stretches in the dark get a dark casing (route-night layer)
     var cur=sm[0].dark;
-    for(var j=1;j<=sm.length;j++){if(j===sm.length||sm[j].dark!==cur){var k1=Math.round(sm[j-1].k);
-        if(k1>k0)routeF.push(lineF(leg.pts.slice(k0,k1+1),cur?c.n:c.d));k0=k1;if(j<sm.length)cur=sm[j].dark;}}
+    for(var j=1;j<=sm.length;j++){if(j===sm.length||sm[j].dark!==cur){var ke=Math.round(sm[j-1].k);
+        if(ke>k0)routeF.push(lineF(leg.pts.slice(k0,ke+1),c,cur));k0=ke;if(j<sm.length)cur=sm[j].dark;}}
+    sunTurns(leg).forEach(function(x){var p=posAt(leg,x.k);if(!p)return;
+      var el=document.createElement('div');el.className='sunmk '+(x.dark?'dusk':'dawn');el.textContent=(x.dark?'🌙 ':'☀️ ')+hhmm(hod(x.t));
+      el.title=(x.dark?'Dark from here: ':'Light from here: ')+fmt(x.t)+' (sun 6° below the horizon)';
+      el.addEventListener('click',function(ev){ev.stopPropagation();markerHit=Date.now();showPopup(p[0],p[1],'<div class="small"><b>'+(x.dark?'🌙 Dusk':'☀️ Dawn')+'</b> '+fmt(x.t)+'<br>'+
+        (x.dark?'From here on it is dark.':'From here on it is light.')+' The line is cased dark where you drive at night.</div>');});
+      addMarker(p[0],p[1],el,'sun');});
     (leg._hz||[]).forEach(function(h){if(h.k==null||h.sev==='info')return;var p=posAt(leg,h.k);if(!p)return;
       var el=document.createElement('div');el.className='hzicon';el.textContent=h.sev==='high'?'⛔':'⚠️';el.title=h.text.replace(/<[^>]+>/g,'');
       el.addEventListener('click',function(ev){ev.stopPropagation();markerHit=Date.now();showPopup(p[0],p[1],'<div class="small">'+h.text+'</div>');});
@@ -911,7 +1082,7 @@ function trendText(t){
   bits.push('nights: '+TAGNAME[t.night]);
   return (t.n?'Learned from your '+t.n+' stop'+(t.n>1?'s':'')+': ':'No stops of yours to learn from yet, so defaults: ')+bits.join(' · ')+'.';}
 // the hazard the planner will act on next: the earliest one in the trip it hasn't already given up on
-var FIXABLE={battery:1,lowarrive:1,nocharger:1,abort:1,floor:1,startlow:1,botharrive:1,stint:1,seat:1,kiddrv:1,border:1,viaswap:1};
+var FIXABLE={hotelearly:1,battery:1,lowarrive:1,nocharger:1,abort:1,floor:1,startlow:1,botharrive:1,stint:1,seat:1,kiddrv:1,border:1,viaswap:1};
 function hzId(leg,h){return leg.key+'|'+h.code+'|'+(h.code==='border'?Math.round(h.k):'');}
 function nextProblem(){
   for(var i=0;i<T.stops.length-1;i++){var leg=legOf(i);if(!leg||!leg._hz)continue;
@@ -950,7 +1121,8 @@ function insertOnLeg(i,lim,o){
   if(!pick&&o.charge)return leg.chargers?'no fast charger on the road before km '+Math.round(lim):'the charger list for this leg is missing';
   var k=pick?pick.k:lim,p=pick?[pick.lat,pick.lon]:posAt(leg,k);if(!p)return 'no road position at km '+Math.round(k);
   var arrT=sampleAt(leg,k).t,tags=[];
-  if(o.night){var h=hod(arrT),dark=h>=C.bed-2||h<C.wake;tags.push(dark?tr.night:'carsleep');if(pick&&(tr.nightCharge||o.charge))tags.push('charge');}
+  // a hotel (or their night choice) only in the evening; any other time, a power nap in the car
+  if(o.night){tags.push(hotelTime(arrT,C)?tr.night:'carsleep');if(pick&&(tr.nightCharge||o.charge))tags.push('charge');}
   else{
     if(o.charge||(pick&&tr.chargeAtCharger))tags.push('charge');
     if(tr.combo.split(',').indexOf('break')>=0||(!tags.length&&!tr.n))tags.push('break');
@@ -961,10 +1133,19 @@ function insertOnLeg(i,lim,o){
   addStop(p[0],p[1],tags,pick?pick.name:(o.name||null),i+1);
   var s=T.stops[i+1];s.auto=true;if(has(s,'charge'))s.chargeTo=tr.chTo;
   return {s:s,k:k};}
+/* after the last fix: drop plain breaks the planner added that later changes made pointless, where the
+   driving on both sides together is still within the stint limit and nobody swaps there */
+function tidy(){var C=cfg(),gone=[];
+  for(var i=T.stops.length-2;i>=1;i--){var s=T.stops[i],a=legOf(i-1),b=legOf(i);
+    // its own swap stops count too: a swap it set up may have been overtaken by a night stop
+    if(!s.auto||tagsOf(s).join()!=='break'||!a||!b||!a.durH||!b.durH)continue;
+    if(s._arr&&s._dep&&s._arr.drv!==s._dep.drv&&!AUTO.drvSet[s.id])continue;
+    if(a.durH+b.durH<=C.stint*.95){gone.push(s.name);T.stops.splice(i,1);i--;}}
+  return gone;}
 function setTags(s,tags){s.tags=[];tags.forEach(function(t){toggleTag(s.tags,t,true);});}
 // one change for one hazard; returns a log line, or {skip:reason} when it can't (or shouldn't) do anything
 function fixOne(p){
-  var i=p.i,leg=p.leg,h=p.h,A=T.stops[i],B=T.stops[i+1],C=cfg(),tr=AUTO.trend,mg=Math.max(5,leg.km*0.03),r;
+  var i=p.i,leg=p.leg,h=p.h,A=T.stops[i],B=T.stops[i+1],last=i+1===T.stops.length-1,C=cfg(),tr=AUTO.trend,mg=Math.max(5,leg.km*0.03),r;
   var L='Leg '+(i+1)+' ('+esc(A.name)+' → '+esc(B.name)+'): ';
   function ins(T0,o,why){r=insertOnLeg(i,T0,o);if(typeof r==='string')return {skip:r};
     return L+why+' → added <b>'+esc(r.s.name)+'</b> at km '+Math.round(r.k)+' ('+tagText(r.s)+').';}
@@ -972,24 +1153,42 @@ function fixOne(p){
   case 'battery':return ins(h.k-mg,{charge:true},'battery under '+C.res+'% at km '+Math.round(h.k));
   case 'lowarrive':if(has(B,'charge'))return {skip:'charging at the next stop anyway'};
     return ins(leg.km-mg,{charge:true},'arrives with little battery');
-  case 'abort':case 'floor':
-    return ins(h.k-mg,{night:!!(h.x&&h.x.both)},(h.x&&h.x.both?'both of you tired':'driver tired')+' by km '+Math.round(h.k));
-  case 'stint':return ins(h.k-mg,{},'long stint at the wheel');
-  case 'seat':return ins(h.k-mg,{},KID+' too long in the seat');
+  case 'abort':case 'floor':var both=!!(h.x&&h.x.both),hs=sampleAt(leg,h.k),early=hs&&(hs.t-leg._sim.dep.t)<1.5*3.6e6;
+    // someone fresher could simply take this leg
+    if(!both&&early&&hs.pid&&A.drv!==hs.pid&&!AUTO.drvSet[A.id]&&kss(leg._sim.dep.P[hs.pid],leg._sim.dep.t,true)<C.swap){A.drv=hs.pid;AUTO.drvSet[A.id]=1;return L+NAME[hs.pid]+' takes the wheel at '+esc(A.name)+'.';}
+    // everyone is tired soon after leaving: sleep at the stop before, rather than a new stop just down the road
+    if(both&&early&&i>0&&!isNight(A)){var tn=tagsOf(A).slice();toggleTag(tn,A._arr&&hotelTime(A._arr.t,C)?tr.night:'carsleep',true);setTags(A,tn);
+      return L+'everyone tired soon after '+esc(A.name)+' → made it a rest stop ('+tagText(A)+').';}
+    // a plain break doesn't fix sleepiness (Horne & Reyner 1996): only a new driver or sleep does
+    if(early&&i>0&&!isNight(A)){var tq=tagsOf(A).slice();toggleTag(tq,A._arr&&hotelTime(A._arr.t,C)?tr.night:'carsleep',true);setTags(A,tq);
+      return L+(both?'everyone':NAME[leg._sim.drv])+' sleepy soon after '+esc(A.name)+' → made it a rest stop ('+tagText(A)+').';}
+    if(early)return {skip:'sleepy right at the start of the trip'};
+    var res=ins(h.k-Math.max(mg,h.k*.1),{night:both},(both?'everyone tired':NAME[leg._sim.drv]+' tired')+' by km '+Math.round(h.k));
+    if(typeof res==='string'&&!both&&hs.pid&&!isNight(r.s)){r.s.drv=hs.pid;AUTO.drvSet[r.s.id]=1;res=res.replace(/\)\.$/,'), '+NAME[hs.pid]+' takes over).');}
+    return res;
+  // a stop at 85% of the way to the limit, so the new leg is safely under it
+  case 'stint':return ins(h.k*.85,{},'long stint at the wheel');
+  case 'seat':return ins(h.k*.85,{},KID+' too long in the seat');
+  case 'hotelearly':if(!B.auto||last)return {skip:'your own hotel'};
+    var tb=tagsOf(B).filter(function(t){return t!=='hotel';});
+    if(!tb.length){T.stops.splice(i+1,1);return L+'removed '+esc(B.name)+', a hotel it had added that now falls in the daytime.';}
+    setTags(B,tb);return L+esc(B.name)+' no longer a hotel (it now falls in the daytime).';
   case 'border':var b=h.x;
     if(hav(b.lat,b.lon,B.lat,B.lon)<5){var t=tagsOf(B).slice();toggleTag(t,'border',true);setTags(B,t);return L+'queue time added at '+esc(B.name)+' (🛂 border).';}
     return ins(b.k,{border:true,name:b.name},'checked border at '+esc(b.name));
-  case 'kiddrv':if(A.drv==='B')return {skip:'you chose '+NAME.B+' for this leg yourself'};
-    A.drv='G';return L+NAME.G+' drives, so '+NAME.B+' can settle '+KID+'.';
+  case 'kiddrv':if(A.drv===SETTLER)return {skip:'you chose '+NAME[SETTLER]+' for this leg yourself'};
+    var alt=A._dep&&DRIVERS.filter(function(x){return x!==SETTLER;}).sort(function(a,b){return kss(A._dep.P[a],A._dep.t,true)-kss(A._dep.P[b],A._dep.t,true);})[0];
+    if(!alt)return {skip:'nobody else drives'};
+    A.drv=alt;AUTO.drvSet[A.id]=1;return L+NAME[alt]+' drives, so '+NAME[SETTLER]+' can settle '+KID+'.';
   case 'startlow':if(i===0)return {skip:'that is the start of the trip'};
-    var oth=A._dep&&(A._dep.drv==='G'?'B':'G');
-    if(oth&&mindOf(A._dep,oth)>=C.floor&&A.drv!==oth){A.drv=oth;return L+NAME[oth]+' takes the wheel at '+esc(A.name)+'.';}
+    var sp=A._dep&&spare(A._dep,A._dep.drv,A._dep.t),oth=sp&&sp.v<C.swap?sp.id:null;
+    if(oth&&A.drv!==oth&&!AUTO.drvSet[A.id]){A.drv=oth;AUTO.drvSet[A.id]=1;return L+NAME[oth]+' takes the wheel at '+esc(A.name)+'.';}
     if(isNight(A))return {skip:'already a night stop'};
-    var ah=A._arr?hod(A._arr.t):12,t2=tagsOf(A).slice();toggleTag(t2,(ah>=C.bed-2||ah<C.wake)?tr.night:'carsleep',true);setTags(A,t2);
+    var t2=tagsOf(A).slice();toggleTag(t2,A._arr&&hotelTime(A._arr.t,C)?tr.night:'carsleep',true);setTags(A,t2);
     return L+'made '+esc(A.name)+' a rest stop ('+tagText(A)+').';
   case 'botharrive':if(i+1===T.stops.length-1)return {skip:'that is the destination'};
     if(isNight(B))return {skip:'already a night stop'};
-    var bh=B._arr?hod(B._arr.t):12,t3=tagsOf(B).slice();toggleTag(t3,(bh>=C.bed-2||bh<C.wake)?tr.night:'carsleep',true);setTags(B,t3);
+    var t3=tagsOf(B).slice();toggleTag(t3,B._arr&&hotelTime(B._arr.t,C)?tr.night:'carsleep',true);setTags(B,t3);
     return L+'made '+esc(B.name)+' a rest stop ('+tagText(B)+').';
   case 'nocharger':var c=nearCharger(B.lat,B.lon,3);if(!c)return {skip:'no fast charger within 3 km of '+esc(B.name)};
     B.lat=c.lat;B.lon=c.lon;B.name=c.name;return L+'moved the charge stop onto <b>'+esc(c.name)+'</b> ('+c.d.toFixed(1)+' km away).';
@@ -1014,6 +1213,8 @@ function autoStep(){if(!AUTO)return;
     if(AUTO.stop)return autoFinish('Stopped. '+AUTO.log.length+' change'+(AUTO.log.length===1?'':'s')+' made.');
     if(AUTO.log.length>=AUTO_MAX)return autoFinish('Paused after '+AUTO_MAX+' changes. Press the button again to keep going.');
     var p=nextProblem();
+    if(!p&&!AUTO.tidied){AUTO.tidied=1;var gone=tidy();if(gone.length){AUTO.log.push('Tidied up: removed '+gone.map(esc).join(', ')+', break'+(gone.length>1?'s':'')+' it had added that later changes made unnecessary.');
+      closePopup();ensureLegs();recompute();render();save();autoPaint();autoStep();return;}}
     if(!p)return autoFinish(AUTO.log.length?'Done: '+AUTO.log.length+' change'+(AUTO.log.length===1?'':'s')+'.':'Nothing the planner can fix.');
     var id=hzId(p.leg,p.h);
     if(AUTO.tried[id]){AUTO.skip[id]='tried once and it did not help';setTimeout(autoStep,0);return;}
@@ -1024,15 +1225,17 @@ $('bAuto').onclick=function(){
   if(AUTO)return;if(T.stops.length<2){alert('Add a start and a destination first.');return;}
   if(!DS){alert('The charger data is still loading. Try again in a moment.');return;}
   recompute();
-  AUTO={snap:snapshot(),log:[],skip:{},tried:{},trend:learnTrend(cfg())};
+  AUTO={snap:snapshot(),log:[],skip:{},tried:{},drvSet:{},trend:learnTrend(cfg())};
   $('bAuto').disabled=true;autoPaint();autoStep();};
 
 /* ---------------- side panel ---------------- */
+function kssCls(x,C){return x>=C.stopK?'bad':x>=C.swap?'warn':x>=C.swap-1.5?'':'good';}
 function stateLine(s,C){if(!s)return '';
-  function m(x){return '<b class="'+(x<C.abort?'bad':x<C.floor?'warn':'')+'">'+pct(x)+'</b>';}
   return '<span>🔋 <b class="'+(s.soc<C.res?'bad':s.soc<C.res+8?'warn':'')+'">'+pct(s.soc)+'</b></span>'+
-    '<span>'+esc(NAME.G)+' '+m(s.G[1])+'</span><span>'+esc(NAME.B)+' '+m(s.B[1])+'</span>'+
-    '<span>'+esc(KID)+' '+(kidAsleep(s.t,C)?'😴':'⚡'+pct(s.K[0])+' · mood '+pct(s.K[1]))+'</span>';}
+    ADULTS.map(function(id){var p=s.P[id],x=kss(p,s.t);return '<span title="Karolinska Sleepiness Scale: 1 very alert … 7 sleepy … 9 fighting sleep'+
+      (p.slp?'. Asleep; this is how they would feel if woken now':'')+'">'+esc(NAME[id])+' '+(p.slp?'😴 ':'')+'<b class="'+kssCls(x,C)+'">'+k1(x)+'</b></span>';}).join('')+
+    (KIDS.length?'<span>'+esc(KID)+' '+(kidAsleep(s.t,C)?'😴':'⚡'+pct(s.K[0])+' · mood '+pct(s.K[1]))+'</span>':'');}
+function sunIcon(lat,lon,t){return isDark(lat,lon,t)?'🌙':'☀️';}
 function render(){
   var C=cfg(),h='';
   T.stops.forEach(function(s,i){
@@ -1041,16 +1244,20 @@ function render(){
     h+='<div class="card stop" data-si="'+i+'"><div class="hd"><span class="num" draggable="true" title="Drag to reorder">'+(i+1)+'</span><span class="nm" title="'+esc(s.name)+'">'+esc(s.name)+
       (s.cc?' <span class="mute small">'+s.cc.toUpperCase()+'</span>':'')+'</span><button data-i="'+i+'" data-a="rng" title="How far from here?">◎</button>'+
       '<button data-i="'+i+'" data-a="del" title="Remove this stop">✕</button>'+'</div>';
-    if(arr)h+='<div class="st"><span class="mute">arrive '+fmt(arr.t)+fmtLocal(arr.t,s.cc)+'</span>'+stateLine(arr,C)+'</div>';
+    if(arr)h+='<div class="st"><span class="mute">'+sunIcon(s.lat,s.lon,arr.t)+' arrive '+fmt(arr.t)+fmtLocal(arr.t,s.cc)+'</span>'+stateLine(arr,C)+'</div>';
+    else if(i===0&&dep)h+='<div class="st"><span class="mute">'+sunIcon(s.lat,s.lon,dep.t)+' leave '+fmt(dep.t)+'</span>'+stateLine(dep,C)+'</div>';
     h+='<div class="ctl">'+typeSel+
-      (i>0&&tg.length?'<label title="Whole stop, border queue included. Empty: worked out from what the stop is for.">min <input data-i="'+i+'" data-f="dur" type="number" placeholder="'+(s._h?Math.round(s._h*60):'auto')+'" value="'+(s.dur||'')+'"></label>':'')+
+      (i>0&&has(s,'hotel')?'<label title="When you leave the hotel. Empty: the trip\'s hotel departure time ('+hhmm(C.hLeave)+'), later if you arrive late.">leave <input data-i="'+i+'" data-f="leave" type="time" value="'+(s.leave||'')+'" style="width:92px"></label>':'')+
+      (i>0&&tg.length&&!has(s,'hotel')?'<label title="Whole stop, border queue included. Empty: worked out from what the stop is for.">min <input data-i="'+i+'" data-f="dur" type="number" placeholder="'+(s._h?Math.round(s._h*60):'auto')+'" value="'+(s.dur||'')+'"></label>':'')+
       ((has(s,'charge')||has(s,'hotel'))?'<label>to % <input data-i="'+i+'" data-f="chargeTo" type="number" value="'+(s.chargeTo||'')+'" placeholder="0"></label>':'')+
-      (i<T.stops.length-1?'<label>next driver <select data-i="'+i+'" data-f="drv">'+['auto','G','B'].map(function(d){
+      (i<T.stops.length-1?'<label>next driver <select data-i="'+i+'" data-f="drv">'+['auto'].concat(DRIVERS).map(function(d){
         return '<option value="'+d+'"'+(s.drv===d?' selected':'')+'>'+(d==='auto'?'auto':NAME[d])+'</option>';}).join('')+'</select></label>':'')+'</div>';
     if(dep&&i>0&&tg.length&&s._h)h+='<div class="st"><span class="mute">leave '+fmt(dep.t)+' · '+dur(s._h)+'</span>'+
       (s._info&&s._info.charged?'<span>⚡ '+pct(s._info.charged[0])+' → '+pct(s._info.charged[1])+'</span>':'')+
-      (has(s,'hotel')&&s._info?(s._info.night?'<span class="good">night stay, reset</span>':'<span class="bad">daytime stay, no reset</span>'):'')+
-      (has(s,'carsleep')&&s._info?'<span class="'+(s._info.nightH>=4?'warn':'mute')+'">car sleep, partial rest (to ~75%)</span>':'')+'</div>';
+      (has(s,'hotel')&&s._info?'<span class="'+(s._info.sleepH>=7?'good':s._info.sleepH>=6?'':'bad')+'">🛏 '+dur(s._info.sleepH)+' in bed ('+hhmm(hod(s._info.bed))+'–'+hhmm(hod(s._info.up))+')</span>'+
+        (s._info.early?'<span class="warn">arrives before check-in</span>':''):'')+
+      (has(s,'carsleep')&&s._info?'<span class="mute">'+(s._info.night?'night in the car':'power nap')+', '+dur(s._info.nightH)+' asleep in a seat</span>':'')+'</div>'+
+      (s._dep&&i<T.stops.length-1?'<div class="st"><span class="mute">'+sunIcon(s.lat,s.lon,dep.t)+' leaving:</span>'+stateLine(dep,C)+'</div>':'');
     h+='</div>';
     if(i<T.stops.length-1){var leg=legOf(i);h+=legCard(leg,i,C);}});
   if(!T.stops.length)h='<div class="hint">Click the map to set the start, or search for it above.</div>';
@@ -1060,11 +1267,12 @@ function legCard(leg,i,C){
   if(leg.status==='loading')return '<div class="card leg mute">Routing the road…</div>';
   if(leg.status==='err')return '<div class="card leg"><span class="bad">Could not route: '+esc(leg.err)+'</span> <button data-k="'+leg.key+'" data-a="retry">retry</button></div>';
   var S=leg._sim;if(!S)return '<div class="card leg mute">'+Math.round(leg.km)+' km. Waiting for the earlier legs.</div>';
-  var c=COL[S.drv].d,hz=leg._hz||[];
+  var c=dcol(S.drv),hz=leg._hz||[];
   var h='<div class="card leg" style="border-left-color:'+c+'"><div class="hd"><b>'+Math.round(leg.km)+' km</b> · '+dur(leg.durH)+' · <b style="color:'+c+'">'+NAME[S.drv]+'</b> drives'+
     (leg.chargers?' · <span class="mute">'+leg.chargers.filter(function(x){return x.dc===true;}).length+' fast chargers on the route</span>':
      leg.chargersErr?' · <span class="warn">charger search failed ('+esc(leg.chargersErr)+')</span> <button data-k="'+leg.key+'" data-a="rech">retry chargers</button>':
      ' · <span class="mute">searching chargers…</span>')+'</div>';
+  h+=dnStrip(leg);
   h+='<ul class="hz">'+(hz.length?hz.map(function(x){return '<li class="'+x.sev+'">'+x.text+'</li>';}).join(''):'<li class="okk">Nothing the engine flags on this leg.</li>')+
     (leg.wx&&leg.wx.none?'<li class="info">'+esc(leg.wx.none)+'</li>':'')+'</ul>';
   var a=leg.agent,f=null;try{f=facts(leg.key);}catch(e){}
@@ -1075,6 +1283,13 @@ function legCard(leg,i,C){
     (a?(a.state==='nokey'?'<span class="mute">Add an API key under "Hazard agent" below to get a written briefing.</span>':
        a.state==='err'?'<span class="bad">'+esc(a.err)+'</span>':linkRefs(leg,a.text||'thinking…')):'<span class="mute">Not briefed yet.</span>')+'</div></div>';
   return h;}
+/* a strip along the leg: light and dark stretches, with the times the sun sets or rises */
+function dnStrip(leg){var sm=leg._sim&&leg._sim.samples;if(!sm||!sm.length)return '';
+  var seg=[],cur=sm[0].dark,k0=0;
+  sm.forEach(function(x,j){if(x.dark!==cur||j===sm.length-1){var ke=j===sm.length-1?leg.km:sm[j-1].k;seg.push([cur,ke-k0]);k0=ke;cur=x.dark;}});
+  var tu=sunTurns(leg);
+  return '<div class="dn" title="Daylight and dark along this leg">'+seg.map(function(g){return '<i class="'+(g[0]?'n':'d')+'" style="width:'+(100*g[1]/leg.km).toFixed(1)+'%"></i>';}).join('')+'</div>'+
+    '<div class="sunrow"><span>'+(sm[0].dark?'🌙 dark':'☀️ light')+' at the start</span>'+tu.map(function(x){return '<span>'+(x.dark?'🌙 dark from':'☀️ light from')+' km '+Math.round(x.k)+' ('+hhmm(hod(x.t))+')</span>';}).join('')+'</div>';}
 function cssId(k){return k.replace(/[^0-9a-z]/gi,'_');}
 function paintAgent(k){var el=document.getElementById('ag-'+cssId(k));if(!el){return;}
   var leg=CACHE[k],head=el.querySelector('.ah');el.textContent='';if(head)el.appendChild(head);
@@ -1131,11 +1346,12 @@ function wireTags(div){div.addEventListener('change',function(ev){var t=ev.targe
 function summary(C){
   var last=T.stops[T.stops.length-1],km=0,lowD=null,lowB=null,ready=true;
   for(var i=0;i<T.stops.length-1;i++){var l=legOf(i);if(!l||!l._sim){ready=false;continue;}km+=l.km;
-    l._sim.samples.forEach(function(s){if(!lowD||s.dm<lowD.v)lowD={v:s.dm,w:NAME[l._sim.drv],n:i+1};if(!lowB||s.soc<lowB.v)lowB={v:s.soc,n:i+1};});}
+    l._sim.samples.forEach(function(s){if(!lowD||s.dm>lowD.v)lowD={v:s.dm,w:NAME[l._sim.drv],n:i+1};if(!lowB||s.soc<lowB.v)lowB={v:s.soc,n:i+1};});}
   var arr=last&&last._arr;
   $('sum').innerHTML='<span>Distance <b>'+Math.round(km).toLocaleString()+' km</b></span><span>Arrive <b>'+(arr?fmt(arr.t):'–')+'</b></span>'+
-    '<span>Lowest driver <b class="'+(lowD&&lowD.v<C.floor?'bad':'')+'">'+(lowD?pct(lowD.v)+'</b> '+lowD.w+', leg '+lowD.n:'–</b>')+'</span>'+
+    '<span>Sleepiest driver <b class="'+(lowD?kssCls(lowD.v,C):'')+'" title="Karolinska Sleepiness Scale">'+(lowD?'KSS '+k1(lowD.v)+'</b> '+lowD.w+', leg '+lowD.n:'–</b>')+'</span>'+
     '<span>Lowest battery <b class="'+(lowB&&lowB.v<C.res?'bad':'')+'">'+(lowB?pct(lowB.v)+'</b> leg '+lowB.n:'–</b>')+'</span>'+
+    '<span class="mute small" style="grid-column:1/-1">Sleepiness (KSS): 1 very alert · 5 neither · <span class="warn">'+C.swap+' hand over</span> · <span class="bad">'+C.stopK+' don\'t drive</span> · 9 fighting sleep. ☀️/🌙 light or dark there.</span>'+
     (ready?'':'<span class="mute" style="grid-column:1/-1">Some legs are still loading.</span>');}
 
 $('list').addEventListener('change',function(e){var t=e.target,i=+t.getAttribute('data-i'),f=t.getAttribute('data-f');if(!f)return;
@@ -1198,18 +1414,46 @@ function search(){var q=$('q').value.trim();if(!q)return;$('qres').innerHTML='<s
   .catch(function(){$('qres').innerHTML='<span class="bad small">Search service didn\'t answer.</span>';});}
 
 /* settings */
-var SET=['nA','nB','nK','dep','kwh','cons','soc0','res','chTo','kw','kwHi','mass','pace','gS','bS','floor','abort','stint','kWake','kBed','kNap','kNapC','kSeat','aModel'];
+var SET=['dep','kwh','cons','soc0','res','chTo','kw','kwHi','mass','pace','kSwap','kStop','stint','hIn','hLeave','aBed','kWake','kBed','kNap','kNapC','kSeat','aModel'];
+/* the crew editor */
+var ROLES=[['driver','drives'],['adult','passenger'],['child','child']];
+function renderCrew(){syncNames();
+  $('crew').innerHTML=CREW.map(function(p,i){var ad=p.role!=='child',lastDrv=p.role==='driver'&&DRIVERS.length<2;
+    return '<div class="prs"><div class="row"><input class="nm2" data-c="name" data-p="'+i+'" value="'+esc(p.name||'')+'" placeholder="'+esc(NAME[p.id])+'">'+
+      '<select data-c="role" data-p="'+i+'">'+ROLES.map(function(r){return '<option value="'+r[0]+'"'+(p.role===r[0]?' selected':'')+(lastDrv&&r[0]!=='driver'?' disabled':'')+'>'+r[1]+'</option>';}).join('')+'</select>'+
+      '<button data-c="del" data-p="'+i+'" title="Remove"'+(lastDrv?' disabled':'')+'>✕</button></div>'+
+      (ad?'<div class="row" style="margin-top:4px"><label>woke <input class="tm" data-c="woke" data-p="'+i+'" value="'+esc(p.woke||'07:00')+'"></label>'+
+        '<label>slept <input type="number" step="0.5" data-c="slept" data-p="'+i+'" value="'+(p.slept!=null?p.slept:7.5)+'"> h</label>'+
+        (KIDS.length?'<label title="Settles the kids to sleep, so doesn\'t drive while they fall asleep"><input type="checkbox" data-c="settles" data-p="'+i+'"'+(p.settles?' checked':'')+'> settles the kids</label>':'')+'</div>':'')+'</div>';}).join('');}
+$('dCrew').addEventListener('change',function(e){var t=e.target,c=t.getAttribute('data-c'),i=+t.getAttribute('data-p');if(!c||c==='add'||c==='del')return;var p=CREW[i];if(!p)return;
+  if(c==='settles'){CREW.forEach(function(q){q.settles=false;});p.settles=t.checked;}
+  else if(c==='slept'){var v=parseFloat(t.value);p.slept=isNaN(v)?7.5:v;}
+  else p[c]=t.value;
+  if(c==='role'&&p.role==='child'){delete p.woke;delete p.slept;p.settles=false;}else if(c==='role'&&p.woke==null){p.woke='07:00';p.slept=7.5;}
+  crewChanged();});
+$('dCrew').addEventListener('click',function(e){var t=e.target,c=t.getAttribute('data-c');
+  if(c==='add'){var r=t.getAttribute('data-r'),n=1;while(CREW.some(function(q){return q.id==='p'+n;}))n++;
+    CREW.push(r==='child'?{id:'p'+n,name:'',role:'child'}:{id:'p'+n,name:'',role:r,settles:false,woke:'07:00',slept:7.5});crewChanged();}
+  if(c==='del'){var i=+t.getAttribute('data-p');CREW.splice(i,1);crewChanged();}});
+function crewChanged(){syncNames();T.stops.forEach(function(s){if(s.drv&&s.drv!=='auto'&&DRIVERS.indexOf(s.drv)<0)s.drv='auto';});
+  renderCrew();recompute();render();save();}
 SET.concat(['aAuto']).forEach(function(id){$(id).addEventListener('change',function(){recompute();render();save();});});
 $('aKey').addEventListener('change',save);$('aRem').addEventListener('change',save);
 
 /* ---------------- persistence ---------------- */
-function snapshot(){var set={};SET.forEach(function(id){set[id]=$(id).value;});set.aAuto=$('aAuto').checked;
+function snapshot(){var set={};SET.forEach(function(id){set[id]=$(id).value;});set.aAuto=$('aAuto').checked;set.crew=JSON.parse(JSON.stringify(CREW));
   var legs={};Object.keys(CACHE).forEach(function(k){var l=CACHE[k];if(l.status!=='ok')return;
     legs[k]={key:k,status:'ok',km:l.km,osrmH:l.osrmH,pts:l.pts.map(function(p){return [+p[0].toFixed(4),+p[1].toFixed(4)];}),borders:l.borders,
       elev:l.elev,wx:l.wx,agent:l.agent&&l.agent.state==='done'?{state:'done',text:l.agent.text,sig:l.agent.sig,model:l.agent.model}:null};});
-  return {v:1,settings:set,stops:T.stops.map(function(s){return {id:s.id,lat:s.lat,lon:s.lon,name:s.name,cc:s.cc,type:s.type,tags:tagsOf(s).slice(),dur:s.dur,chargeTo:s.chargeTo,drv:s.drv};}),legs:legs};}
+  return {v:1,settings:set,stops:T.stops.map(function(s){return {id:s.id,lat:s.lat,lon:s.lon,name:s.name,cc:s.cc,type:s.type,tags:tagsOf(s).slice(),dur:s.dur,chargeTo:s.chargeTo,drv:s.drv,leave:s.leave||undefined};}),legs:legs};}
 function restore(j){if(!j||!j.stops)throw new Error('bad');
-  Object.keys(j.settings||{}).forEach(function(id){if(!$(id))return;if(id==='aAuto')$(id).checked=!!j.settings[id];else $(id).value=j.settings[id];});
+  var st=j.settings||{};
+  Object.keys(st).forEach(function(id){if(id==='crew'||!$(id))return;if(id==='aAuto')$(id).checked=!!st[id];else $(id).value=st[id];});
+  // older saves had two drivers and one kid with names only
+  if(st.crew&&st.crew.length)CREW=st.crew;
+  else{CREW=[{id:'G',name:st.nA||'',role:'driver',settles:false,woke:'07:00',slept:7.5},{id:'B',name:st.nB||'',role:'driver',settles:true,woke:'07:00',slept:7},
+    {id:'K',name:st.nK||'',role:'child'}];}
+  renderCrew();
   T.stops=j.stops;T.stops.forEach(tagsOf);SEQ=1+T.stops.reduce(function(a,s){return Math.max(a,s.id||0);},0);CACHE={};
   Object.keys(j.legs||{}).forEach(function(k){var l=j.legs[k];delete l.chargers;delete l.chargersErr;delete l._busy;CACHE[k]=l;});}
 function save(){try{var s=snapshot();localStorage.setItem(STORE,JSON.stringify(s));
@@ -1220,6 +1464,7 @@ function load(){try{var k=localStorage.getItem(STORE+'.key');if(k){$('aKey').val
 /* ---------------- boot ---------------- */
 loadDS().then(function(){Object.keys(CACHE).forEach(function(k){var l=CACHE[k];if(l.status==='ok'&&!l.chargers&&!l._busy)attachChargers(l);});
   recompute();render();}).catch(function(){var el=$('dsInfo');if(el)el.textContent='The charger file could not be loaded, so chargers come from live OpenStreetMap (Overpass) when it answers.';});
+renderCrew();
 if(load()){recompute();render();ensureLegs();
   var b=T.stops.map(function(s){return [s.lat,s.lon];});fitTo(b);}
 else{var tm=new Date();tm.setDate(tm.getDate()+1);tm.setHours(9,0,0,0);
