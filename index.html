@@ -966,19 +966,38 @@ function openAdd(latlng,ch){
   var lat=latlng.lat,lon=latlng.lng,div=document.createElement('div');div.className='pop';
   var head=ch?'<b>'+esc(ch.name)+'</b><br><span class="mute">'+esc([ch.op,ch.kw?ch.kw+' kW':'',ch.n?ch.n+' DC point'+(ch.n>1?'s':''):''].filter(Boolean).join(' · '))+'</span>':'';
   if(!T.stops.length){div.innerHTML=(head?head+'<br>':'')+'<b>Start here?</b><div class="row"><button class="pri" data-a="start">Set as start</button></div>';}
-  else{var n=T.stops.length+1;
+  else{var bi=bestInsert(lat,lon),n=bi.at+1,end=T.stops.length;
+    var other=bi.at<end?'<div class="row"><button data-a="end">Add at the end instead</button></div>':
+      (bi.alt!=null?'<div class="row"><button data-a="alt">Add between stops '+bi.alt+' and '+(bi.alt+1)+' instead</button></div>':'');
     div.innerHTML=(head||'<b>Stop '+n+'</b> <span class="mute">'+lat.toFixed(3)+', '+lon.toFixed(3)+'</span>')+
     '<div style="margin:6px 0 2px">'+tagChips(ch?['charge']:['break'],'data-k="tag"')+'</div>'+
-    '<div class="row"><button class="pri" data-a="add">Add as next stop</button><span class="small mute">none ticked: pass through</span></div>'+
+    '<div class="row"><button class="pri" data-a="add">'+(bi.at<end?'Add between stops '+bi.at+' and '+(bi.at+1):'Add as next stop')+
+      '</button><span class="small mute">none ticked: pass through</span></div>'+
+    (bi.at<end?'<div class="small mute">'+esc(T.stops[bi.at-1].name)+' → <b>here</b> → '+esc(T.stops[bi.at].name)+
+      ' ('+(bi.d<1?'on the route':Math.round(bi.d)+' km off the route')+')</div>':'')+other+
     '<div class="row"><button data-a="range">◎ How far from here?</button></div>'+
     '<div class="small mute" style="margin-top:4px">Range shows how far you could still go if you drove here next.</div>';}
   wireTags(div);
   div.addEventListener('click',function(ev){var a=ev.target.getAttribute('data-a');if(!a)return;
     if(a==='start'){addStop(lat,lon,null,ch&&ch.name);closePopup();}
-    if(a==='add'){addStop(lat,lon,checkedTags(div),ch&&ch.name);closePopup();}
+    if(a==='add'||a==='end'||a==='alt'){var b2=bestInsert(lat,lon); // the plan may have changed under the popup
+      addStop(lat,lon,checkedTags(div),ch&&ch.name,a==='end'?T.stops.length:a==='alt'?b2.alt:b2.at);closePopup();}
     if(a==='range'){closePopup();rangeVia(lat,lon);}});
   showPopup(lat,lon,div);}
 
+/* where a new point belongs: on the leg whose route passes closest to it, as a detour, unless driving on
+   from the last stop to it is shorter than that detour (out and back to the route). Returns the insert
+   index `at` (stops.length = the end), the distance `d` to the route in km, and `alt`, the best leg
+   insert to offer when the end wins. */
+function bestInsert(lat,lon){
+  var n=T.stops.length,best=null;
+  for(var i=0;i<n-1;i++){var leg=legOf(i),pts=leg&&leg.pts,d;
+    if(pts&&pts.length){d=Infinity;for(var j=0;j<pts.length;j++){var x=hav(lat,lon,pts[j][0],pts[j][1]);if(x<d)d=x;}}
+    else{var a=T.stops[i],b=T.stops[i+1];d=(hav(a.lat,a.lon,lat,lon)+hav(lat,lon,b.lat,b.lon)-hav(a.lat,a.lon,b.lat,b.lon))/2;}
+    if(!best||d<best.d)best={at:i+1,d:d};}
+  var last=T.stops[n-1],tail=last?hav(last.lat,last.lon,lat,lon):0;
+  if(best&&2*best.d<tail)return {at:best.at,d:best.d,alt:null};
+  return {at:n,d:0,alt:best&&best.d<tail*1.5?best.at:null};}
 function rangeVia(lat,lon){
   var last=T.stops[T.stops.length-1];if(!last||!last._dep){return;}
   var tmp={lat:lat,lon:lon};
