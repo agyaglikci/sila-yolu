@@ -283,9 +283,9 @@ summary{cursor:pointer;font-weight:600}
       <p><b>Sleepiness</b> is the Karolinska Sleepiness Scale (KSS): 1 extremely alert, 3 alert, 5 neither, 7 sleepy but no effort to stay awake, 9 fighting sleep.
         Each adult's KSS is predicted with the <b>three-process model of alertness</b>:</p>
       <ul>
-        <li><b>S, sleep pressure</b>: falls the longer you're awake (towards 2.4, rate 0.0353/h) and recovers asleep, first linearly (about 0.8/h) and then more slowly towards 14.3 once above 12.2. A normal 8-hour night takes it from about 8 back to 14.</li>
+        <li><b>S, sleep pressure</b>: falls the longer you're awake (towards 2.4, rate 0.0353/h) and recovers asleep towards 14.3, fastest at the start of sleep, when deep sleep is densest (Borbély 1982). A normal 8-hour night takes it from about 8 back to 14. The published model recovers linearly below 12.2, which reaches the same place after a night but makes a nap after a long day worth almost nothing; the page uses the front-loaded curve so naps count.</li>
         <li><b>C, the body clock</b>: a 24-hour wave (±2.5) peaking around 16:48, plus a 12-hour wave that makes the early-afternoon dip.</li>
-        <li><b>W, sleep inertia</b>: grogginess right after waking (−5.72, fading by 1.51/h), so someone who just slept shouldn't take the wheel at once. How much of it depends on how long you slept: almost none after a nap under 15 minutes, about 15% of the full effect after 20–30 minutes, 40% after up to an hour, 70% up to two hours (Brooks &amp; Lack 2006; Tassi &amp; Muzet 2000). A car-sleep stop ends with a few minutes awake (half an hour after a night) before driving on.</li>
+        <li><b>W, sleep inertia</b>: grogginess right after waking (−5.72, fading by 1.51/h), so someone who just slept shouldn't take the wheel at once. How much of it depends on how long you slept: almost none after a nap under 15 minutes, about 15% of the full effect after 20–30 minutes, 40% after up to an hour, 70% up to two hours (Brooks &amp; Lack 2006; Tassi &amp; Muzet 2000). A car-sleep stop ends with time awake before driving on: 5 minutes after a short nap, 15–20 after a longer one, 30 after a night. Each car-sleep stop also shows what the driver's sleepiness would have been had everyone stayed awake for the same time.</li>
         <li>KSS = 10.6 − 0.6 × (S + C + U + W).</li>
       </ul>
       <p><b>On top of the model</b>:</p>
@@ -436,7 +436,7 @@ function isDark(lat,lon,t){return sunAlt(lat,lon,t)<-6;}
    which a break of 15 minutes or more clears. Body clocks stay on home time.
    Equations and constants as written out in Ingre et al. 2014 (PLoS ONE 9:e108679), KSS = 10.6 − 0.6·(S+C+U+W). */
 var AL={La:2.4,kw:0.0353,          // S awake: falls toward 2.4 at rate 0.0353/h
-  Ha:14.3,bp:12.2,g:Math.log((14.3-14.0)/(14.3-7.96))/8,   // S asleep: 7.96 → 14.0 in 8 h; linear below the 12.2 breakpoint
+  Ha:14.3,bp:12.2,g:Math.log((14.3-14.0)/(14.3-7.96))/8,   // S asleep: 7.96 → 14.0 in 8 h (bp: the published linear breakpoint, not used)
   Sw:14,                            // S on waking after a normal night
   M:2.5,acro:16.8,Ua:0.5,Um:-0.5,   // C: amplitude 2.5, peak 16:48; U: 12-hour component
   W0:-5.72,kwi:1.51,                // W: sleep inertia right after waking, decaying 1.51/h
@@ -455,16 +455,15 @@ function inert(p,t){var h=(t-p.wk)/3.6e6;return h>=0&&h<4?AL.W0*p.wi*Math.exp(-A
 function kss(p,t,raw){if(!p)return 9;var w=raw?0:p.slp?AL.W0*wiOf(p.sl):inert(p,t);
   return clamp(AL.k0-AL.k1*(p.S+circ(t)+w)+napBoost(p,t)+(raw?0:AL.tot*Math.min(p.tot,4)),1,9);}
 function wakeStep(p,dt){p.S=AL.La+(p.S-AL.La)*Math.exp(-AL.kw*dt);}
-/* sleep: while sleep pressure is high (S under the 12.2 breakpoint) S recovers linearly, about 0.8 an hour;
-   above it, it closes in on the 14.3 ceiling exponentially. eff < 1 is poorer sleep (a car seat). */
-function sleepStep(p,dt,eff){var x=dt*eff,lin=-AL.g*(AL.Ha-AL.bp);
-  if(p.S<AL.bp){var need=(AL.bp-p.S)/lin;if(x<=need){p.S+=lin*x;x=0;}else{p.S=AL.bp;x-=need;}}
-  if(x>0)p.S=AL.Ha-(AL.Ha-p.S)*Math.exp(AL.g*x);
-  p.sl+=dt;}
+/* sleep: S closes in on the 14.3 ceiling exponentially, fastest when sleep pressure is highest, because the
+   first hours of sleep hold most of the deep sleep (Borbély 1982). The published model recovers linearly below
+   12.2, which takes a full night to the same place but makes a nap after a long day worth almost nothing, so
+   a nap only ever made you groggier. eff < 1 is poorer sleep (a car seat). */
+function sleepStep(p,dt,eff){p.S=AL.Ha-(AL.Ha-p.S)*Math.exp(AL.g*dt*eff);p.sl+=dt;}
 function doze(p){if(!p.slp){p.slp=1;p.sl=0;}}
-function rouse(p,t){if(p.slp){p.slp=0;p.wk=t;p.wi=wiOf(p.sl);if(p.sl>=10/60&&p.sl<=.75)p.nt=t;}}
-/* a short nap lifts alertness for a couple of hours beyond what S recovers (Brooks & Lack 2006: a 10-minute
-   nap helped for up to 155 min): −1 KSS right after, fading to nothing over 2.5 h */
+function rouse(p,t){if(p.slp){p.slp=0;p.wk=t;p.wi=wiOf(p.sl);if(p.sl>=10/60&&p.sl<=3)p.nt=t;}}
+/* a nap lifts alertness for a couple of hours beyond what S recovers (Brooks & Lack 2006: a 10-minute nap
+   helped for up to 155 min; longer naps too, once their grogginess had cleared): −1 KSS, fading over 2.5 h */
 function napBoost(p,t){if(!p.nt)return 0;var h=(t-p.nt)/3.6e6;return h>=0&&h<2.5?-(1-h/2.5):0;}
 /* an adult at departure, from when they woke and how long they slept: the night before starts from a
    normal 16-hour day, then the sleep they had, then the time since waking */
@@ -589,19 +588,23 @@ function hotelStay(s,stop,C,info){
    it lasts until the kids wake (at most 9 h; without kids, until the hotel departure time). In the daytime it
    is a power nap: 10 minutes to settle and 20 asleep, short enough to wake without much grogginess. While a
    child is awake, the adults take turns with them. */
-/* sleeping in the parked car: 10 minutes to settle, then sleep, then a few minutes awake before driving off
-   (half an hour after a night, five minutes after a nap) so the grogginess has started to clear. In the day,
+/* sleeping in the parked car: 10 minutes to settle, then sleep, then some time awake before driving off so the
+   grogginess clears: 5 minutes after a nap under half an hour, 15 after one under an hour and a quarter, 20 after
+   a longer one, 30 after a night. In the day,
    if the kids are awake, the most alert adult (a passenger if there is one) stays up with them; the rest sleep. */
 function carSleep(s,left,C,info){
   var ah=hod(s.t),night=ah>=Math.min(C.bed,C.aBed)-1||ah<5,settle=10/60;
   var h=left!=null?left:night?Math.min(9,(nextAt(s.t,KIDS.length?C.wake:C.hLeave-.75)-s.t)/3.6e6)+.5:.5+5/60;
-  var up=Math.min(night?.5:5/60,Math.max(0,h-settle)*.15),sl=Math.max(0,h-settle-up),minder=null;
+  var rest=Math.max(0,h-settle),up=night&&rest>=2.5?.5:rest<35/60?5/60:rest<1.5?.25:rest<2.5?1/3:.5;
+  up=Math.min(up,rest*.3);var sl=Math.max(0,rest-up),minder=null,alt=clone(s);
   if(KIDS.length&&!kidAsleep(s.t+settle*3.6e6,C)&&ADULTS.length>1){
     var pool=ADULTS.filter(function(id){return DRIVERS.indexOf(id)<0;});if(!pool.length)pool=ADULTS;
     minder=pool.reduce(function(a,b){return kss(s.P[b],s.t)<kss(s.P[a],s.t)?b:a;});}
   idle(s,Math.min(settle,h),C,{});idle(s,sl,C,{bed:AL.parked,minder:minder});wakeAll(s);idle(s,up,C,{});
-  info.carSleep=true;info.night=night;info.nightH=sl;
-  restAll(s);if(night)ADULTS.forEach(function(id){s.P[id].dh=0;});s.seat=0;return h;}
+  idle(alt,h,C,{});   // the same stop spent awake, to show what the sleep bought
+  var best=function(x){return Math.min.apply(null,DRIVERS.map(function(id){return kss(x.P[id],x.t);}));};
+  restAll(s);restAll(alt);
+  info.carSleep=true;info.night=night;info.nightH=sl;info.kSlept=best(s);info.kAwake=best(alt);info.upH=up;if(night)ADULTS.forEach(function(id){s.P[id].dh=0;});s.seat=0;return h;}
 function shortStop(s,left,stop,target,C){
   var need=target>s.soc?chargeH(s.soc,target,C):0,meal=has(stop,'meal');
   var h=left!=null?left:Math.max(need>0?Math.max(.25,need+5/60):0,meal?50/60:0,has(stop,'break')?20/60:0,need>0?0:10/60);
@@ -1829,7 +1832,7 @@ function render(){
       (s._info&&s._info.charged?'<span>⚡ '+pct(s._info.charged[0])+' → '+pct(s._info.charged[1])+'</span>':'')+
       (has(s,'hotel')&&s._info?'<span class="'+(s._info.sleepH>=7?'good':s._info.sleepH>=6?'':'bad')+'">🛏 '+dur(s._info.sleepH)+' in bed ('+hhmm(hod(s._info.bed))+'–'+hhmm(hod(s._info.up))+')</span>'+
         (s._info.early?'<span class="warn">arrives before check-in</span>':''):'')+
-      (has(s,'carsleep')&&s._info?'<span class="mute">'+(s._info.night?'night in the car':'power nap')+', '+dur(s._info.nightH)+' asleep in a seat</span>':'')+'</div>'+
+      (has(s,'carsleep')&&s._info?'<span class="mute">'+(s._info.night?'night in the car':'nap in the car')+', '+dur(s._info.nightH)+' asleep, '+Math.round(s._info.upH*60)+' min to wake up · best driver leaves at KSS '+k1(s._info.kSlept)+(s._info.kAwake!=null?' (staying awake: '+k1(s._info.kAwake)+')':'')+'</span>':'')+'</div>'+
       (s._dep&&i<T.stops.length-1?'<div class="st"><span class="mute">'+sunIcon(s.lat,s.lon,dep.t)+' leaving:</span>'+stateLine(dep,C)+'</div>':'');
     h+='</div>';
     if(i<T.stops.length-1){var leg=legOf(i);h+=legCard(leg,i,C);}});
