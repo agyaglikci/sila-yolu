@@ -285,7 +285,7 @@ summary{cursor:pointer;font-weight:600}
       <ul>
         <li><b>S, sleep pressure</b>: falls the longer you're awake (towards 2.4, rate 0.0353/h) and recovers asleep, first linearly (about 0.8/h) and then more slowly towards 14.3 once above 12.2. A normal 8-hour night takes it from about 8 back to 14.</li>
         <li><b>C, the body clock</b>: a 24-hour wave (±2.5) peaking around 16:48, plus a 12-hour wave that makes the early-afternoon dip.</li>
-        <li><b>W, sleep inertia</b>: grogginess right after waking (−5.72, fading by 1.51/h), so someone who just slept shouldn't take the wheel at once. Naps under 15 minutes cause little of it.</li>
+        <li><b>W, sleep inertia</b>: grogginess right after waking (−5.72, fading by 1.51/h), so someone who just slept shouldn't take the wheel at once. How much of it depends on how long you slept: almost none after a nap under 15 minutes, about 15% of the full effect after 20–30 minutes, 40% after up to an hour, 70% up to two hours (Brooks &amp; Lack 2006; Tassi &amp; Muzet 2000). A car-sleep stop ends with a few minutes awake (half an hour after a night) before driving on.</li>
         <li>KSS = 10.6 − 0.6 × (S + C + U + W).</li>
       </ul>
       <p><b>On top of the model</b>:</p>
@@ -446,7 +446,9 @@ var AL={La:2.4,kw:0.0353,          // S awake: falls toward 2.4 at rate 0.0353/h
   moving:0.6,parked:0.85};          // sleep efficiency in a moving passenger seat / a reclined parked seat (Roach et al. 2018)
 // the body clock: a 24-hour cosine plus the 12-hour component that gives the early-afternoon dip
 function circ(t){var h=hod(t);return AL.M*Math.cos(2*Math.PI*(h-AL.acro)/24)+AL.Um+AL.Ua*Math.cos(2*Math.PI*(h-AL.acro-3)/12);}
-function wiOf(sl){return sl<.25?.2:sl<.5?.6:1;}   // a nap under ~15 min leaves little grogginess
+/* how much of the full wake-up grogginess a sleep of sl hours leaves: almost none after a nap under 15 min, a
+   little after 20–30 min, more once deep sleep has set in (Brooks & Lack 2006; Tassi & Muzet 2000) */
+function wiOf(sl){return sl<.25?0:sl<.5?.15:sl<1?.4:sl<2?.7:1;}
 function inert(p,t){var h=(t-p.wk)/3.6e6;return h>=0&&h<4?AL.W0*p.wi*Math.exp(-AL.kwi*h):0;}
 /* KSS for an adult at time t. raw: as they would be once properly awake (no inertia, no time on task),
    which is what matters for someone who could take over at the next stop. */
@@ -503,7 +505,8 @@ function posAt(leg,k){if(!leg.pts||!leg.pts.length)return null;return leg.pts[cl
 function crewStep(s,dt,tm,C,o){
   var free=ADULTS.filter(function(id){return id!==o.drv;}),minder=null;
   if(KIDS.length&&free.length&&!kidAsleep(tm,C)){
-    if(o.turns&&free.length>1)minder=free[Math.floor(tm/3.6e6)%free.length];
+    if(o.minder&&free.indexOf(o.minder)>=0)minder=o.minder;
+    else if(o.turns&&free.length>1)minder=free[Math.floor(tm/3.6e6)%free.length];
     else if(SETTLER&&free.indexOf(SETTLER)>=0&&kidAsleep(tm+.5*3.6e6,C))minder=SETTLER;   // bedtime or nap coming: the settler
     else{var up=free.filter(function(id){return !s.P[id].slp;}),pool=up.length?up:free;
       minder=pool.reduce(function(a,b){return kss(s.P[b],tm,true)<kss(s.P[a],tm,true)?b:a;});}}
@@ -586,11 +589,18 @@ function hotelStay(s,stop,C,info){
    it lasts until the kids wake (at most 9 h; without kids, until the hotel departure time). In the daytime it
    is a power nap: 10 minutes to settle and 20 asleep, short enough to wake without much grogginess. While a
    child is awake, the adults take turns with them. */
+/* sleeping in the parked car: 10 minutes to settle, then sleep, then a few minutes awake before driving off
+   (half an hour after a night, five minutes after a nap) so the grogginess has started to clear. In the day,
+   if the kids are awake, the most alert adult (a passenger if there is one) stays up with them; the rest sleep. */
 function carSleep(s,left,C,info){
   var ah=hod(s.t),night=ah>=Math.min(C.bed,C.aBed)-1||ah<5,settle=10/60;
-  var h=left!=null?left:night?Math.min(9,(nextAt(s.t,KIDS.length?C.wake:C.hLeave-.75)-s.t)/3.6e6):.5;
-  idle(s,Math.min(settle,h),C,{});idle(s,h-Math.min(settle,h),C,{bed:AL.parked,turns:1});wakeAll(s);
-  info.carSleep=true;info.night=night;info.nightH=Math.max(0,h-settle);
+  var h=left!=null?left:night?Math.min(9,(nextAt(s.t,KIDS.length?C.wake:C.hLeave-.75)-s.t)/3.6e6)+.5:.5+5/60;
+  var up=Math.min(night?.5:5/60,Math.max(0,h-settle)*.15),sl=Math.max(0,h-settle-up),minder=null;
+  if(KIDS.length&&!kidAsleep(s.t+settle*3.6e6,C)&&ADULTS.length>1){
+    var pool=ADULTS.filter(function(id){return DRIVERS.indexOf(id)<0;});if(!pool.length)pool=ADULTS;
+    minder=pool.reduce(function(a,b){return kss(s.P[b],s.t)<kss(s.P[a],s.t)?b:a;});}
+  idle(s,Math.min(settle,h),C,{});idle(s,sl,C,{bed:AL.parked,minder:minder});wakeAll(s);idle(s,up,C,{});
+  info.carSleep=true;info.night=night;info.nightH=sl;
   restAll(s);if(night)ADULTS.forEach(function(id){s.P[id].dh=0;});s.seat=0;return h;}
 function shortStop(s,left,stop,target,C){
   var need=target>s.soc?chargeH(s.soc,target,C):0,meal=has(stop,'meal');
