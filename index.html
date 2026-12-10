@@ -1104,21 +1104,50 @@ function gsRun(q){
   boxes.forEach(function(bx){var bb=bx.map(function(v){return v.toFixed(4);}).join(',');stm.forEach(function(x){oq+=x+'('+bb+');';});});
   oq+=');out center tags 1500;';
   var my=++GS.seq;GS.list=[];gsMarkers();gsMsg('<span class="gspin"></span> Searching '+(near?'along your route':'this area')+'…');
-  var bbox=[la0,lo0,la1,lo1];
-  overpass(oq).catch(function(e){if(near)throw e;gsMsg('<span class="gspin"></span> The main OSM search is busy, trying a slower one…');
-      return nomPlaces(q.cat?PLCAT[q.cat].nom:[q.text],bbox);})
-  .then(function(j){if(my!==GS.seq)return;var out=[],seen={};
+  var bbox=[la0,lo0,la1,lo1],got=null,pend=2,gStarted=false,phr=q.cat?PLCAT[q.cat].nom:[q.text];
+  function parse(j){var out=[],seen={};
     (j.elements||[]).forEach(function(el){var lat=el.lat!=null?el.lat:(el.center&&el.center.lat),lon=el.lon!=null?el.lon:(el.center&&el.center.lon);
       if(lat==null||seen[el.type+el.id])return;seen[el.type+el.id]=1;var t=el.tags||{},cat=placeCat(t)||'other';
       if(q.cat&&cat!==q.cat)return;
       if(q.word&&((t.cuisine||'')+' '+(t.name||'')).toLowerCase().indexOf(q.word.replace(/_/g,' ').slice(0,5))<0&&(t.cuisine||'').indexOf(q.word)<0)return;
       if(near&&!routes.some(function(pts){return nearestD({pts:pts},lat,lon).d<=1;}))return;
       out.push({lat:lat,lon:lon,cat:cat,t:t,name:t.name||t.brand||PLCAT[cat].one,id:el.type+'/'+el.id});});
+    return out;}
+  // whichever answers first is shown; Overpass (complete) replaces Nominatim (quick, at most 40 per kind)
+  function show(out,src){if(my!==GS.seq)return;
+    if(src==='nom'&&got==='osm')return;
+    if(!out.length&&pend>0)return; // wait for the other source before saying "nothing"
+    if(GS.sel!=null&&GS.list.length){var have={};GS.list.forEach(function(x){have[x.id]=1;});
+      out.forEach(function(x){if(!have[x.id]&&GS.list.length<PLMAX){x.kw=tagKeywords(x.t,x.cat);GS.list.push(x);}});got=src;gsMarkers();return;}
     if(!out.length&&q.text)return gsTextElsewhere(q,'');
-    gsSort(out,near);GS.near=near;GS.total=out.length;GS.list=out.slice(0,PLMAX);
+    got=src;gsSort(out,near);GS.near=near;GS.total=out.length;GS.list=out.slice(0,PLMAX);
     GS.list.forEach(function(x){x.kw=tagKeywords(x.t,x.cat);});
-    gsMarkers();gsList();gsGoogle(q,bbox,my);})
-  .catch(function(e){if(my!==GS.seq)return;gsMsg('<span class="bad">The search failed: '+esc(e.message||'no answer')+'.</span> Try again in a moment.');});}
+    GS.partial=src==='nom'&&pend>0;gsMarkers();gsList();
+    if(!gStarted){gStarted=true;gsGoogle(q,bbox,my);}}
+  function fail(e){if(my!==GS.seq)return;pend--;
+    if(pend>0)return;
+    if(got){GS.partial=false;if(GS.sel==null)gsList();return;}
+    if(q.text)return gsTextElsewhere(q,'');
+    gsMsg('<span class="bad">The search didn\'t get an answer ('+esc(e&&e.message||'no answer')+').</span> The free OpenStreetMap servers are busy; try again in a moment.');}
+  overpassFast(oq,near?30000:20000).then(function(j){pend--;show(parse(j),'osm');},fail);
+  if(!near)nomPlaces(phr,bbox).then(function(j){pend--;show(parse(j),'nom');},fail);
+  else{ // along the route, Nominatim only as a fallback: one box at a time, nearest first, a few boxes at most
+    var nb=boxes.slice(0,8),acc={elements:[]},i=0;
+    var step=function(){if(my!==GS.seq||got==='osm')return Promise.resolve();if(i>=nb.length)return Promise.resolve();
+      return nomPlaces(phr.slice(0,1),nb[i++]).then(function(j){acc.elements=acc.elements.concat(j.elements);
+        var out=parse(acc);if(out.length&&got!=='osm')show(out,'nom');}).catch(function(){}).then(step);};
+    setTimeout(function(){if(got!=='osm'&&my===GS.seq)step().then(function(){if(my!==GS.seq)return;pend--;
+      if(!got&&!pend)fail(new Error('no answer'));else if(got&&GS.sel==null){GS.partial=pend>0;gsList();}});else pend--;},4000);}}
+/* all Overpass servers at once; the first proper answer wins */
+function overpassFast(q,ms){var acs=[],errs=[];
+  var tries=OVERPASS.map(function(url){var ac=new AbortController();acs.push(ac);var tm=setTimeout(function(){ac.abort();},ms);
+    return fetch(url,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q),signal:ac.signal})
+      .then(function(r){if(!r.ok)throw new Error(r.status===429?'too many requests':'HTTP '+r.status);return r.text();})
+      .then(function(tx){clearTimeout(tm);if(tx.charAt(0)!=='{')throw new Error('error page');var j=JSON.parse(tx);
+        if(!j.elements||/runtime error/i.test(j.remark||''))throw new Error(j.error?'refused':'no data');return j;})
+      .catch(function(e){clearTimeout(tm);throw new Error(e.name==='AbortError'?'no answer in time':e.message);});});
+  return new Promise(function(res,rej){var left=tries.length;
+    tries.forEach(function(p){p.then(function(j){acs.forEach(function(a){try{a.abort();}catch(e){}});res(j);},function(e){errs.push(e.message);if(--left===0)rej(new Error(errs[0]));});});});}
 function ovEsc(s){return s.replace(/[\\"]/g,'').replace(/[.*+?^${}()|[\]]/g,'\\\\$&');}
 // a name that isn't in view: look it up anywhere (Photon), nearest first
 function gsTextElsewhere(q,why){
@@ -1188,6 +1217,7 @@ function gsList(){
       '<div class="gra"><button class="gadd" data-g="add" data-i="'+i+'" title="Add to trip">＋</button></div></div>';}).join('');
   p.innerHTML='<div class="gph"><span class="gpt">'+esc(q.label||'')+'</span><button class="gic" data-g="close" title="Close">✕</button></div>'+
     '<div class="gsub small mute">'+head+'</div>'+
+    (GS.partial?'<div class="gsub small mute"><span class="gspin"></span> Quick results; still looking for more…</div>':'')+
     (GS.gmsg?'<div class="gsub small">'+GS.gmsg+'</div>':'')+rows+
     '<div class="gfoot small mute">Places © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'+
     (GS.list.some(function(x){return x.g;})?' · ratings and reviews from Google':'')+
