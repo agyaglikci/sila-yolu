@@ -209,8 +209,10 @@ summary{cursor:pointer;font-weight:600}
     <div class="small mute" style="margin-top:6px">The search bar on the map finds places in OpenStreetMap: everything in view when zoomed in, or within 1 km of your route when zoomed out.
       Results are shown on their own and never change the trip until you press "Add to trip".</div>
     <div class="small mute" style="margin-top:6px">Ratings and reviews come from Google Places if you add your own Google Maps Platform key (enable "Maps JavaScript API" and "Places API (New)", and restrict the key to this site).
-      Each search makes one Text Search call, which Google bills to that key beyond its free monthly allowance. Google's terms expect Places data to be shown on a Google map, and this page uses an OpenStreetMap map, so this is for your own use.
-      With an Anthropic key (Hazard agent, above), Claude also sums up what the reviews mention. Yelp and Tripadvisor don't allow lookups from a web page, so each place links to its search there instead.</div>
+      With a key, searches in view go to Google first (one Text Search call each, asking only for ratings, price and hours), and OpenStreetMap adds its details and any places Google didn't list.
+      Reviews and the description are fetched only when you open a place (one Place Details call). Google bills both to the key beyond its free monthly allowance (about 1,000 of each at the time of writing).
+      Searches along the route use OpenStreetMap only. Google's terms expect Places data to be shown on a Google map, and this page uses an OpenStreetMap map, so this is for your own use.
+      With an Anthropic key (Hazard agent, above), Claude sums up what an opened place's reviews mention. Yelp and Tripadvisor don't allow lookups from a web page, so each place links to its search there instead.</div>
     <div class="grid">
       <span>Google Maps API key</span><input class="w" id="gKey" type="password" placeholder="AIza…" autocomplete="off">
       <span>Remember the key in this browser</span><input id="gRem" type="checkbox">
@@ -1104,7 +1106,9 @@ function gsRun(q){
   boxes.forEach(function(bx){var bb=bx.map(function(v){return v.toFixed(4);}).join(',');stm.forEach(function(x){oq+=x+'('+bb+');';});});
   oq+=');out center tags 1500;';
   var my=++GS.seq;GS.list=[];gsMarkers();gsMsg('<span class="gspin"></span> Searching '+(near?'along your route':'this area')+'…');
-  var bbox=[la0,lo0,la1,lo1],got=null,pend=2,gStarted=false,phr=q.cat?PLCAT[q.cat].nom:[q.text];
+  var bbox=[la0,lo0,la1,lo1],got=null,pend=2,phr=q.cat?PLCAT[q.cat].nom:[q.text];
+  // with a Google key (and not along the route), Google's answer leads and OSM fills in; without one, OSM only
+  var gUse=!!gkey()&&!near,gRes=null,gHold=gUse,osmBest=[];
   function parse(j){var out=[],seen={};
     (j.elements||[]).forEach(function(el){var lat=el.lat!=null?el.lat:(el.center&&el.center.lat),lon=el.lon!=null?el.lon:(el.center&&el.center.lon);
       if(lat==null||seen[el.type+el.id])return;seen[el.type+el.id]=1;var t=el.tags||{},cat=placeCat(t)||'other';
@@ -1113,22 +1117,33 @@ function gsRun(q){
       if(near&&!routes.some(function(pts){return nearestD({pts:pts},lat,lon).d<=1;}))return;
       out.push({lat:lat,lon:lon,cat:cat,t:t,name:t.name||t.brand||PLCAT[cat].one,id:el.type+'/'+el.id});});
     return out;}
-  // whichever answers first is shown; Overpass (complete) replaces Nominatim (quick, at most 40 per kind)
-  function show(out,src){if(my!==GS.seq)return;
-    if(src==='nom'&&got==='osm')return;
-    if(!out.length&&pend>0)return; // wait for the other source before saying "nothing"
-    if(GS.sel!=null&&GS.list.length){var have={};GS.list.forEach(function(x){have[x.id]=1;});
-      out.forEach(function(x){if(!have[x.id]&&GS.list.length<PLMAX){x.kw=tagKeywords(x.t,x.cat);GS.list.push(x);}});got=src;gsMarkers();return;}
-    if(!out.length&&q.text)return gsTextElsewhere(q,'');
-    got=src;gsSort(out,near);GS.near=near;GS.total=out.length;GS.list=out.slice(0,PLMAX);
-    GS.list.forEach(function(x){x.kw=tagKeywords(x.t,x.cat);});
-    GS.partial=src==='nom'&&pend>0;gsMarkers();gsList();
-    if(!gStarted){gStarted=true;gsGoogle(q,bbox,my);}}
+  function keyOf(x){return x.gid||x.id;}
+  function paint(){if(my!==GS.seq||gHold)return;
+    var list=gRes?gsMerge(gRes,osmBest):osmBest.slice();
+    if(!list.length){if(pend>0||(gUse&&!gRes&&!GS.gfail))return;if(q.text)return gsTextElsewhere(q,'');}
+    list.forEach(function(x){x.kw=tagKeywords(x.t,x.cat);});
+    GS.partial=pend>0&&got!=='osm';GS.near=near;
+    if(GS.sel!=null&&GS.list.length){var have={};GS.list.forEach(function(x){have[keyOf(x)]=1;});
+      list.forEach(function(x){if(!have[keyOf(x)]&&GS.list.length<PLMAX)GS.list.push(x);});GS.total=Math.max(GS.total,GS.list.length);gsMarkers();return;}
+    if(gRes){var c=map.getCenter();list.sort(function(a,b){return gsScore(b,c)-gsScore(a,c);});}else gsSort(list,near);
+    GS.total=list.length;GS.list=list.slice(0,PLMAX);gsMarkers();gsList();}
+  // whichever OSM source answers first is used; Overpass (complete) replaces Nominatim (quick, at most 40 per kind)
+  function show(out,src){if(my!==GS.seq)return;if(src==='nom'&&got==='osm')return;
+    if(!out.length&&osmBest.length)return;osmBest=out;got=src;paint();}
   function fail(e){if(my!==GS.seq)return;pend--;
     if(pend>0)return;
-    if(got){GS.partial=false;if(GS.sel==null)gsList();return;}
+    if(got||gRes){GS.partial=false;paint();if(GS.sel==null&&GS.list.length)gsList();return;}
+    if(gUse&&!GS.gfail&&!gRes)return; // Google may still answer
     if(q.text)return gsTextElsewhere(q,'');
     gsMsg('<span class="bad">The search didn\'t get an answer ('+esc(e&&e.message||'no answer')+').</span> The free OpenStreetMap servers are busy; try again in a moment.');}
+  GS.gfail=false;
+  if(gUse){gsMsg('<span class="gspin"></span> Searching Google…');
+    var hold=setTimeout(function(){gHold=false;paint();},10000); // Google slow: show OSM meanwhile
+    gsGFetch(q,bbox).then(function(r){if(my!==GS.seq)return;clearTimeout(hold);gRes=r;gHold=false;GS.gmsg='';
+        if(!r.length&&pend>0&&!osmBest.length){gsMsg('<span class="gspin"></span> Nothing on Google here; checking OpenStreetMap…');return;}paint();},
+      function(e){if(my!==GS.seq)return;clearTimeout(hold);gHold=false;GS.gfail=true;
+        GS.gmsg='<span class="bad">Google search failed: '+esc(GS.gerr||e&&e.message||'no answer')+'</span> Showing OpenStreetMap only.';
+        if(osmBest.length)paint();else if(pend<=0)fail(e);else gsMsg('<span class="gspin"></span> Google didn\'t answer; searching OpenStreetMap…');});}
   overpassFast(oq,near?30000:20000).then(function(j){pend--;show(parse(j),'osm');},fail);
   if(!near)nomPlaces(phr,bbox).then(function(j){pend--;show(parse(j),'nom');},fail);
   else{ // along the route, Nominatim only as a fallback: one box at a time, nearest first, a few boxes at most
@@ -1201,9 +1216,9 @@ function gsWhere(x){var b=T.stops.length>1?bestInsert(x.lat,x.lon):null,s=[];
   if(b&&b.at<T.stops.length)s.push(b.d<0.3?'on your route':b.d<10?b.d.toFixed(1)+' km off your route':Math.round(b.d)+' km off your route');
   var a=[x.t['addr:street'],x.t['addr:housenumber']].filter(Boolean).join(' ');if(a)s.push(a);else if(x.t['addr:city'])s.push(x.t['addr:city']);else if(x.sub)s.push(x.sub);
   return s.join(' · ');}
-function gsOpen(x){var st=ohState(x.t.opening_hours,new Date());
-  if(!st){if(x.g&&x.g.open!=null)return x.g.open?'<span class="good">Open now</span>':'<span class="bad">Closed now</span>';return '';}
-  return st.txt;}
+function gsOpen(x){var st=ohState(x.t.opening_hours,new Date()),go=x.g&&typeof x.g.open==='boolean'?x.g.open:null;
+  if(go!=null&&(!st||/good|warn/.test(st.txt)!==go))return go?'<span class="good">Open now</span>':'<span class="bad">Closed now</span>';
+  return st?st.txt:'';}
 function gsKw(x){var k=(x.kw||[]).slice(0,5),r=x.rk||[];
   if(!k.length&&!r.length)return '';
   return '<div class="gkw">'+(k.length?esc(k.join(' · ')):'')+(r.length?(k.length?'<br>':'')+'<i>Reviews mention: '+esc(r.join(', '))+'</i>':'')+'</div>';}
@@ -1231,7 +1246,8 @@ function gsDetail(i){var x=GS.list[i];if(!x)return;GS.sel=i;gsSelMark();var p=$(
   if(web&&/^https?:\/\//.test(web))links.unshift(['Website',web]);
   var hours=x.g&&x.g.hours?x.g.hours:(t.opening_hours?t.opening_hours.split(/\s*;\s*/):[]);
   var desc=t.description||(x.g&&x.g.summary)||'';
-  var revs=(x.g&&x.g.reviews||[]).slice(0,3);
+  var revs=(x.g&&x.g.reviews||[]).slice(0,3);if(x.g&&x.g.id&&!x.g.det)setTimeout(function(){gsGDetails(x);},0);
+  if(x.g&&x.g.addr&&!t['addr:street'])where=[where.indexOf('route')>=0?where.split(' · ')[0]:'',x.g.addr].filter(Boolean).join(' · ');
   p.innerHTML='<div class="gph">'+(GS.mode==='list'?'<button class="gic" data-g="back" title="Back to results">‹</button>':'')+
       '<span class="gpt">'+esc(x.name)+'</span><button class="gic" data-g="close" title="Close">✕</button></div>'+
     '<div class="gdt">'+gsRating(x)+'<div class="grs">'+esc(gsKind(x))+(x.t.cuisine?' · '+esc(x.t.cuisine.replace(/_/g,' ').replace(/;/g,', ')):'')+'</div>'+
@@ -1242,6 +1258,8 @@ function gsDetail(i){var x=GS.list[i];if(!x)return;GS.sel=i;gsSelMark();var p=$(
     (tel?'<div class="gln">📞 <a href="tel:'+esc(tel.replace(/[^\d+]/g,''))+'">'+esc(tel)+'</a></div>':'')+
     (desc?'<div class="gln gdesc">“'+esc(desc.length>300?desc.slice(0,297)+'…':desc)+'”</div>':'')+
     gsKw(x)+
+    (x.g&&x.g.det==='run'?'<div class="gln small mute"><span class="gspin"></span> Loading Google reviews…</div>':'')+
+    (x.g&&x.g.det==='err'?'<div class="gln small bad">Couldn\'t load Google reviews: '+esc(x.g.derr)+'</div>':'')+
     (revs.length?'<div class="grev"><div class="small mute">Reviews from Google</div>'+revs.map(function(r){
       return '<div class="grv"><span class="gst" style="--r:'+(r.rating||0)+'">★★★★★</span> <span class="small mute">'+esc(r.author||'')+(r.when?' · '+esc(r.when):'')+'</span><br>'+
         esc((r.text||'').length>260?r.text.slice(0,257)+'…':r.text||'')+'</div>';}).join('')+'</div>':'')+
@@ -1325,27 +1343,48 @@ function gmaps(){if(GMP)return GMP;var k=gkey();
     s.onerror=function(){GMP=null;if(!done){done=true;rej(new Error('the Google script did not load'));}};document.head.appendChild(s);});
   return GMP;}
 var GPRICE={FREE:'Free',INEXPENSIVE:'€',MODERATE:'€€',EXPENSIVE:'€€€',VERY_EXPENSIVE:'€€€€'};
-function gsGoogle(q,bb,my){GS.gmsg='';
-  if(!gkey()||GS.near||GS.far)return;
+/* the Google search itself: Text Search with fields up to Google's "Enterprise" tier only (ratings, price,
+   hours). Reviews and descriptions are a pricier tier, so they're fetched one place at a time, when opened. */
+var GLIB=null;
+function gPlaces(){return gmaps().then(function(g){return g.importLibrary('places');}).then(function(lib){GLIB=lib;return lib;});}
+function gCat(t){t=t||'';
+  if(/restaurant|^meal_|^diner$|^food_court$|^fast_food/.test(t))return 'food';
+  if(/^(cafe|coffee_shop|tea_house|cafeteria)$/.test(t))return 'cafe';
+  if(/^(supermarket|grocery_store|convenience_store|bakery|market|food_store|butcher_shop)$/.test(t))return 'shop';
+  if(/^(lodging|hotel|motel|hostel|guest_house|bed_and_breakfast|inn|resort_hotel|extended_stay_hotel)$/.test(t))return 'hotel';
+  if(/^playground$/.test(t))return 'play';return null;}
+function gsGFetch(q,bb){
   var text=q.cat?(q.word?q.word+' '+PLCAT[q.cat].g:PLCAT[q.cat].g):q.text;
-  GS.gmsg='<span class="gspin"></span> Fetching Google ratings…';gsList();
-  gmaps().then(function(g){return g.importLibrary('places');}).then(function(lib){
+  return gPlaces().then(function(lib){
     return lib.Place.searchByText({textQuery:text,maxResultCount:20,locationRestriction:{south:bb[0],west:bb[1],north:bb[2],east:bb[3]},
-      fields:['id','displayName','location','rating','userRatingCount','priceLevel','editorialSummary','reviews','googleMapsURI','primaryTypeDisplayName',
-        'formattedAddress','regularOpeningHours','websiteURI','nationalPhoneNumber']});})
-  .then(function(r){if(my!==GS.seq)return;var ps=r.places||[],added=0,matched=0;
-    ps.forEach(function(p){var lat=p.location.lat(),lon=p.location.lng(),name=p.displayName||'';
-      var g={rating:p.rating||null,n:p.userRatingCount||0,price:GPRICE[p.priceLevel]||'',url:p.googleMapsURI,type:p.primaryTypeDisplayName||'',
-        summary:p.editorialSummary||'',hours:p.regularOpeningHours&&p.regularOpeningHours.weekdayDescriptions,web:p.websiteURI,tel:p.nationalPhoneNumber,
-        reviews:(p.reviews||[]).map(function(v){return {rating:v.rating,text:v.text||'',author:v.authorAttribution&&v.authorAttribution.displayName,when:v.relativePublishTimeDescription};})};
-      var best=null,bd=1e9;GS.list.forEach(function(x){if(x.g)return;var d=hav(lat,lon,x.lat,x.lon)*1000;
-        var sim=gsSim(name,x.name);if((d<60&&sim>0)||(d<200&&sim>=0.5)){var sc=d-sim*100;if(sc<bd){bd=sc;best=x;}}});
-      if(best){best.g=g;matched++;}
-      else{var cat=q.cat||'other';GS.list.push({lat:lat,lon:lon,cat:cat,t:{name:name,'addr:full':p.formattedAddress||''},name:name,g:g,kw:[],sub:p.formattedAddress||'',id:''});added++;}});
-    var c=map.getCenter();GS.list.sort(function(a,b){return gsScore(b,c)-gsScore(a,c);});
-    GS.total=Math.max(GS.total,GS.list.length);GS.gmsg='';gsMarkers();if(GS.sel==null)gsList();
-    gsReviewKeywords(my);})
-  .catch(function(e){if(my!==GS.seq)return;GS.gmsg='<span class="bad">No Google ratings: '+esc(GS.gerr||e.message||'the call failed')+'</span>';if(GS.sel==null)gsList();});}
+      fields:['id','displayName','location','rating','userRatingCount','priceLevel','googleMapsURI','primaryType','primaryTypeDisplayName',
+        'formattedAddress','regularOpeningHours','utcOffsetMinutes','websiteURI','nationalPhoneNumber']});})
+  .then(function(r){var ps=r.places||[];
+    var xs=ps.map(function(p){var name=p.displayName||'',addr=p.formattedAddress||'';
+      return {gid:p.id,lat:p.location.lat(),lon:p.location.lng(),name:name,cat:q.cat||gCat(p.primaryType)||'other',t:{name:name},id:'',
+        sub:addr.split(',')[0],kw:[],
+        g:{id:p.id,rating:p.rating||null,n:p.userRatingCount||0,price:GPRICE[p.priceLevel]||'',url:p.googleMapsURI,type:p.primaryTypeDisplayName||'',addr:addr,
+          hours:p.regularOpeningHours&&p.regularOpeningHours.weekdayDescriptions,web:p.websiteURI,tel:p.nationalPhoneNumber,open:null}};});
+    // open right now, from Google's hours (worked out in the browser, no extra call)
+    return Promise.all(ps.map(function(p,i){if(!p.regularOpeningHours||!p.isOpen)return null;
+      return p.isOpen().then(function(v){if(typeof v==='boolean')xs[i].g.open=v;},function(){});})).then(function(){return xs;});});}
+/* Google's places lead; OpenStreetMap adds its tags (hours, cuisine, kid-friendly…) to the ones it also
+   knows, and its other places follow */
+function gsMerge(gl,osm){var used={};
+  gl.forEach(function(x){var best=null,bd=1e9;
+    osm.forEach(function(o){if(used[o.id])return;var d=hav(x.lat,x.lon,o.lat,o.lon)*1000,sim=gsSim(x.name,o.name);
+      if((d<60&&sim>0)||(d<200&&sim>=0.5)){var sc=d-sim*100;if(sc<bd){bd=sc;best=o;}}});
+    if(best){used[best.id]=1;var t={};for(var k in best.t)t[k]=best.t[k];t.name=x.name;x.t=t;x.id=best.id;if(x.cat==='other')x.cat=best.cat;}});
+  return gl.concat(osm.filter(function(o){return !used[o.id];}));}
+/* reviews and the description, for one place, when its details are opened */
+function gsGDetails(x){if(!x.g||!x.g.id||x.g.det)return;x.g.det='run';
+  gPlaces().then(function(lib){var pl=new lib.Place({id:x.g.id});return pl.fetchFields({fields:['reviews','editorialSummary']}).then(function(){return pl;});})
+  .then(function(pl){x.g.det='done';x.g.summary=pl.editorialSummary||'';
+    x.g.reviews=(pl.reviews||[]).map(function(v){return {rating:v.rating,text:v.text||'',author:v.authorAttribution&&v.authorAttribution.displayName,when:v.relativePublishTimeDescription};});
+    if(x.g.reviews.length)x.rk=freqWords(x.g.reviews.map(function(r){return r.text;}));
+    gsRedetail(x);gsReviewKeywords(x);})
+  .catch(function(e){x.g.det='err';x.g.derr=e&&e.message||'failed';gsRedetail(x);});}
+function gsRedetail(x){if(GS.sel!=null&&GS.list[GS.sel]===x)gsDetail(GS.sel);}
 function gsSim(a,b){var w=function(s){return (s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').split(/[^a-z0-9]+/).filter(function(x){return x.length>1;});};
   var A=w(a),B=w(b);if(!A.length||!B.length)return 0;var n=A.filter(function(x){return B.indexOf(x)>=0;}).length;return n/Math.min(A.length,B.length);}
 /* what the reviews talk about: Claude picks the topics when there's an Anthropic key; otherwise
@@ -1353,20 +1392,15 @@ function gsSim(a,b){var w=function(s){return (s||'').toLowerCase().normalize('NF
 var STOPW=('the a an and or but of to in on at for with is was were are be been this that it its we our you your they them their there here very so too not no '+
   'had have has just really also all one two from by as if what when which who would could should will can get got food place good great nice best '+
   'restaurant hotel staff time back again come came went go visit visited would recommend definitely highly amazing excellent lovely well').split(' ');
-function gsReviewKeywords(my){
-  var xs=GS.list.filter(function(x){return x.g&&x.g.reviews&&x.g.reviews.length&&!x.rk;});if(!xs.length)return;
-  xs.forEach(function(x){x.rk=freqWords(x.g.reviews.map(function(r){return r.text;}));});
-  if(GS.sel==null)gsList();else gsDetail(GS.sel);
-  if(!key())return;
-  var input=xs.map(function(x,i){return {i:i,name:x.name,reviews:x.g.reviews.slice(0,5).map(function(r){return (r.text||'').slice(0,500);})};});
+function gsReviewKeywords(x){
+  if(!key()||!x.g.reviews.length)return;
+  var input={name:x.name,reviews:x.g.reviews.slice(0,5).map(function(r){return (r.text||'').slice(0,500);})};
   sdk().then(function(Anthropic){var client=new Anthropic({apiKey:key(),dangerouslyAllowBrowser:true});
-    return client.messages.create({model:'claude-haiku-5-5',max_tokens:2000,output_config:{effort:'low'},
-      system:'For each place, list 3 to 5 short topics (1 to 3 words, lowercase, in English) that its reviews mention most: dishes, atmosphere, service, value, cleanliness, parking, kid-friendliness and so on. Positive or negative both count; write "slow service" rather than "service". Answer with JSON only: {"<i>": ["topic", ...], ...}.',
+    return client.messages.create({model:'claude-haiku-5-5',max_tokens:500,output_config:{effort:'low'},
+      system:'List 3 to 5 short topics (1 to 3 words, lowercase, in English) that these reviews of one place mention most: dishes, atmosphere, service, value, cleanliness, parking, kid-friendliness and so on. Positive or negative both count; write "slow service" rather than "service". Answer with a JSON array of strings only.',
       messages:[{role:'user',content:JSON.stringify(input)}]});})
-  .then(function(msg){if(my!==GS.seq)return;var tx='';msg.content.forEach(function(b){if(b.type==='text')tx+=b.text;});
-    var j=JSON.parse(tx.slice(tx.indexOf('{'),tx.lastIndexOf('}')+1));
-    xs.forEach(function(x,i){var v=j[i]||j[String(i)];if(Array.isArray(v)&&v.length)x.rk=v.slice(0,5).map(String);});
-    if(GS.sel==null)gsList();else gsDetail(GS.sel);})
+  .then(function(msg){var tx='';msg.content.forEach(function(b){if(b.type==='text')tx+=b.text;});
+    var v=JSON.parse(tx.slice(tx.indexOf('['),tx.lastIndexOf(']')+1));if(Array.isArray(v)&&v.length){x.rk=v.slice(0,5).map(String);gsRedetail(x);}})
   .catch(function(){});}
 function freqWords(texts){var cnt={};
   texts.forEach(function(t){var seen={};(t||'').toLowerCase().split(/[^a-zà-ž]+/).forEach(function(w){
