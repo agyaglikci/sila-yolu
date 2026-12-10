@@ -17,9 +17,12 @@
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
 #app{display:flex;height:100%}
 #side{width:410px;min-width:330px;height:100%;overflow:auto;background:var(--panel);border-right:1px solid var(--line);padding:12px 14px 40px}
-#map{flex:1;height:100%}
+#mapwrap{flex:1;height:100%;position:relative;min-width:0}
+#map{position:absolute;inset:0}
 @media (max-width:800px){#app{flex-direction:column}#side{width:100%;height:auto;max-height:none;border-right:0;order:2}
-  #map{height:60vh;flex:none;order:1}html,body{height:auto}}
+  #mapwrap{height:60vh;flex:none;order:1}html,body{height:auto}
+  .maplibregl-ctrl-top-right{top:98px}
+  #gpanel{max-height:30vh}}
 h1{font-size:17px;margin:0 0 2px}
 .sub{color:var(--mute);font-size:12px;margin-bottom:10px}
 .sum{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;background:var(--chip);border-radius:8px;padding:8px 10px;margin-bottom:10px;font-size:12.5px}
@@ -113,11 +116,59 @@ summary{cursor:pointer;font-weight:600}
 .lyr{padding:6px 9px;font-size:12px;display:flex;flex-direction:column;gap:3px;color:var(--ink)}
 .lyr label{display:flex;gap:5px;align-items:center;cursor:pointer;white-space:nowrap}
 .lbl,.hzicon{cursor:pointer}
-.find{padding:5px 6px;font-size:12px;color:var(--ink);display:flex;flex-direction:column;gap:4px;max-width:190px}
-.find .fb{display:flex;gap:4px;flex-wrap:wrap}
-.find button{width:auto!important;height:auto!important;min-height:28px;padding:2px 7px;border:1px solid var(--line)!important;border-radius:6px;background:var(--panel);color:var(--ink);font-size:12px;cursor:pointer;white-space:nowrap}
-.find button.on{border-color:currentColor!important;font-weight:600}
-.find .fs{color:var(--mute);font-size:11px;line-height:1.3}
+/* the search bar over the map */
+#gs{position:absolute;top:10px;left:10px;z-index:5;width:390px;max-width:calc(100% - 20px);max-height:calc(100% - 20px);display:flex;flex-direction:column;gap:8px;pointer-events:none}
+#gs>*{pointer-events:auto}
+.gbar{display:flex;align-items:center;background:var(--panel);border-radius:24px;box-shadow:0 2px 6px rgba(0,0,0,.3);padding:0 6px 0 18px;height:46px;flex:none}
+#gq{flex:1;border:0;background:none;font-size:15px;outline:none;padding:0;min-width:0}
+.gic{border:0!important;background:none;width:36px;height:36px;border-radius:50%;font-size:16px;color:var(--mute);padding:0;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.gic:hover{background:var(--chip)}
+#gsug{position:absolute;top:50px;left:0;right:0;z-index:2;background:var(--panel);border-radius:12px;box-shadow:0 3px 10px rgba(0,0,0,.3);padding:6px 0;overflow:auto;max-height:60vh}
+#gsug>div[data-s]{display:flex;gap:12px;align-items:center;padding:7px 16px;cursor:pointer;font-size:13.5px;line-height:1.3}
+#gsug>div[data-s].act,#gsug>div[data-s]:hover{background:var(--chip)}
+#gsug .gsl{padding:4px 16px}
+.gsi{width:20px;text-align:center;flex:none}
+#gchips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px;flex:none}
+#gchips::-webkit-scrollbar{display:none}
+#gchips button{white-space:nowrap;background:var(--panel);border:0;border-radius:16px;box-shadow:0 1px 4px rgba(0,0,0,.3);padding:6px 12px;font-size:13px}
+#gchips button.on{background:var(--acc);color:#fff}
+#gpanel{background:var(--panel);border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.3);overflow:auto;flex:0 1 auto;min-height:0}
+.gph{position:sticky;top:0;background:var(--panel);display:flex;align-items:center;gap:2px;padding:5px 6px 5px 14px;border-bottom:1px solid var(--line);z-index:1}
+.gph .gic:first-child{margin-left:-10px}
+.gpt{flex:1;font-weight:600;font-size:15px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gsub{padding:7px 14px 3px}.gmsg{padding:14px;font-size:13px}
+.gr{display:flex;gap:8px;padding:11px 14px;border-bottom:1px solid var(--line);cursor:pointer}
+.gr:hover,.gr.hov{background:var(--chip)}
+.grm{flex:1;min-width:0}.grn{font-weight:600;font-size:14.5px}
+.grow{font-size:13px;display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.grt{font-weight:600}
+.gst{font-size:13px;letter-spacing:1px;background:linear-gradient(90deg,#fbbc04 calc(var(--r)*20%),#c6c9cc calc(var(--r)*20%));-webkit-background-clip:text;background-clip:text;color:transparent}
+.grs{font-size:12.5px;color:var(--mute)}
+.gkw{font-size:11.5px;color:var(--mute);margin-top:3px;line-height:1.35}
+.gadd{width:34px;height:34px;border-radius:50%!important;padding:0!important;font-size:18px;color:var(--acc);background:var(--panel)!important}
+.gdt{padding:10px 14px 4px}
+.gacts{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.gacts .pri{border-radius:16px}
+.gbtn{border:1px solid var(--line);border-radius:16px;padding:4px 10px;font-size:12.5px;color:var(--acc);text-decoration:none;display:inline-flex;align-items:center}
+.gbtn:hover{border-color:var(--acc)}
+.gln{padding:8px 0;border-top:1px solid var(--line);font-size:13px}
+.ghr{color:var(--mute);margin:3px 0 0 22px}.gdesc{font-style:italic}
+.grev{border-top:1px solid var(--line);padding-top:8px}.grv{font-size:12.5px;padding:6px 0}
+.gfoot{padding:8px 14px 10px}.gfoot a,.gdt a{color:var(--acc)}
+.gspin{display:inline-block;width:12px;height:12px;border:2px solid var(--line);border-top-color:var(--acc);border-radius:50%;animation:gsp .8s linear infinite;vertical-align:-2px}
+@keyframes gsp{to{transform:rotate(360deg)}}
+#garea{position:absolute;bottom:34px;left:50%;transform:translateX(-50%);z-index:5;border:0;border-radius:18px;background:var(--panel);color:var(--acc);box-shadow:0 2px 6px rgba(0,0,0,.35);padding:8px 16px;font-weight:600}
+.gpin{width:28px;height:32px;cursor:pointer}
+.gpd{position:absolute;left:1px;top:0;width:26px;height:26px;border-radius:50% 50% 50% 0;background:var(--c);transform:rotate(-45deg);border:2px solid #fff;
+  box-shadow:0 1px 3px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;transition:transform .12s;box-sizing:border-box}
+.gpd b{transform:rotate(45deg);font-size:12px;line-height:1}
+.gpl{position:absolute;left:29px;top:3px;white-space:nowrap;font:600 12px/1.2 system-ui,sans-serif;color:var(--c);max-width:170px;overflow:hidden;text-overflow:ellipsis;
+  text-shadow:0 0 2px var(--panel),0 0 2px var(--panel),0 0 3px var(--panel),0 0 4px var(--panel);pointer-events:none}
+.gpr{color:#b06000}
+.gpin.nl .gpl{display:none}.gpin.hov .gpl,.gpin.sel .gpl{display:block}
+.gpin.hov .gpd,.gpin.sel .gpd{transform:rotate(-45deg) scale(1.25)}
+.gpin.hov,.gpin.sel{z-index:3}
+@media (prefers-reduced-motion:reduce){.gspin{animation:none}.gpd{transition:none}}
 .pop select,.pop button{min-height:32px}
 </style>
 </head>
@@ -151,6 +202,19 @@ summary{cursor:pointer;font-weight:600}
       <span>Brief every new leg automatically</span><input id="aAuto" type="checkbox" checked>
     </div>
     <div class="small mute" style="margin-top:6px">The key goes only to api.anthropic.com, straight from this page. If you tick "remember", it's stored in this browser's local storage.</div>
+  </details>
+
+  <details id="dSearch">
+    <summary>Map search and ratings</summary>
+    <div class="small mute" style="margin-top:6px">The search bar on the map finds places in OpenStreetMap: everything in view when zoomed in, or within 1 km of your route when zoomed out.
+      Results are shown on their own and never change the trip until you press "Add to trip".</div>
+    <div class="small mute" style="margin-top:6px">Ratings and reviews come from Google Places if you add your own Google Maps Platform key (enable "Maps JavaScript API" and "Places API (New)", and restrict the key to this site).
+      Each search makes one Text Search call, which Google bills to that key beyond its free monthly allowance. Google's terms expect Places data to be shown on a Google map, and this page uses an OpenStreetMap map, so this is for your own use.
+      With an Anthropic key (Hazard agent, above), Claude also sums up what the reviews mention. Yelp and Tripadvisor don't allow lookups from a web page, so each place links to its search there instead.</div>
+    <div class="grid">
+      <span>Google Maps API key</span><input class="w" id="gKey" type="password" placeholder="AIza…" autocomplete="off">
+      <span>Remember the key in this browser</span><input id="gRem" type="checkbox">
+    </div>
   </details>
 
   <details id="dCrew">
@@ -241,7 +305,16 @@ summary{cursor:pointer;font-weight:600}
       but the data can be months old, so check a charger's status before you rely on it.</div>
   </details>
 </aside>
-<div id="map"></div>
+<div id="mapwrap"><div id="map"></div>
+<div id="gs" role="search">
+  <div class="gbar"><input id="gq" type="text" placeholder="Search here: restaurants, a hotel, a town…" autocomplete="off" aria-label="Search places on the map">
+    <button id="gx" class="gic" type="button" hidden title="Clear">✕</button><button id="gsb" class="gic" type="button" title="Search">🔍</button></div>
+  <div id="gsug" hidden></div>
+  <div id="gchips"></div>
+  <div id="gpanel" hidden></div>
+</div>
+<button id="garea" type="button" hidden>↻ Search this area</button>
+</div>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/5.24.1/maplibre-gl.min.js"></script>
@@ -694,7 +767,9 @@ function overpass(q){var order=[0,1,2,0],i=0,last='';
   function go(){var url=OVERPASS[order[i]],ac=new AbortController(),tm=setTimeout(function(){ac.abort();},i===order.length-1?40000:20000);
     return fetch(url,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q),signal:ac.signal})
       .then(function(r){clearTimeout(tm);if(!r.ok)throw new Error(r.status===429||r.status>=500?'the OSM servers are busy':'HTTP '+r.status);
-        return r.text();}).then(function(tx){if(tx.charAt(0)!=='{')throw new Error('the OSM server sent an error page');return JSON.parse(tx);})
+        return r.text();}).then(function(tx){if(tx.charAt(0)!=='{')throw new Error('the OSM server sent an error page');var j=JSON.parse(tx);
+        // a refusal or a timeout inside the server still comes back as JSON
+        if(!j.elements||/runtime error/i.test(j.remark||''))throw new Error(j.error||j.remark?'the OSM server refused the query':'the OSM server sent no data');return j;})
       .catch(function(e){clearTimeout(tm);last=e.name==='AbortError'?'no answer in time':(e.message||'no answer');
         if(++i<order.length)return new Promise(function(r){setTimeout(r,1500);}).then(go);throw new Error(last);});}
   return go();}
@@ -900,8 +975,8 @@ var map=new maplibregl.Map({container:'map',center:[17.5,45.2],zoom:3.2,attribut
   style:{version:8,sources:{},layers:[{id:'bg',type:'background',paint:{'background-color':'#dfe6ea'}}]},
   dragRotate:false,pitchWithRotate:false,touchPitch:false});
 map.touchZoomRotate.disableRotation();
-map.addControl(new maplibregl.NavigationControl({showCompass:false}),'top-left');
-map.addControl(new maplibregl.GlobeControl(),'top-left');
+map.addControl(new maplibregl.NavigationControl({showCompass:false}),'bottom-right');
+map.addControl(new maplibregl.GlobeControl(),'bottom-right');
 map.addControl(new maplibregl.ScaleControl({unit:'metric',maxWidth:120}),'bottom-left');
 map.addControl(new maplibregl.AttributionControl({compact:true,customAttribution:OCM_ATTR}),'bottom-right');
 function LayerCtl(){}
@@ -912,96 +987,381 @@ LayerCtl.prototype.onAdd=function(){var d=document.createElement('div');d.classN
   this._d=d;return d;};
 LayerCtl.prototype.onRemove=function(){this._d.remove();};
 map.addControl(new LayerCtl(),'top-right');
-/* ---- find places on the map: restaurants, markets, hotels (OpenStreetMap via Overpass) ----
-   Zoomed in, everything in view is searched; zoomed out with a route on the map, only what lies within
-   1 km of the route in view. Tapping a dot opens the add-stop popup with the place's name and tags. */
+/* ---- the search bar over the map, laid out like a maps app ----
+   Results are their own markers and a panel over the map. They never touch the trip: only
+   "Add to trip" does, and that opens the usual add-stop popup on the place first.
+   Places come from OpenStreetMap (Overpass; Nominatim when Overpass is down; Photon for names
+   and towns). Ratings and reviews come from Google Places when the user gives a Google key. */
 var PLCAT={
-  food:{lbl:'🍽 Restaurants',one:'restaurant',c:'#c0392b',tags:['meal'],q:['nwr["amenity"~"^(restaurant|fast_food)$"]']},
-  shop:{lbl:'🛒 Markets',one:'market',c:'#7d3cb5',tags:['break'],q:['nwr["shop"~"^(supermarket|convenience|greengrocer)$"]','nwr["amenity"="marketplace"]']},
-  hotel:{lbl:'🏨 Hotels',one:'hotel',c:'#1d5fa8',tags:['hotel'],q:['nwr["tourism"~"^(hotel|motel|guest_house|hostel)$"]']}};
-var PLON={},PL=[],PLF=FC([]),PLQ=null,PLSEQ=0,PLZ=11,PLROUTEZ=8,PLMAX=400;
-function FindCtl(){}
-FindCtl.prototype.onAdd=function(){var d=document.createElement('div');d.className='maplibregl-ctrl maplibregl-ctrl-group find';
-  d.innerHTML='<div class="fb">'+Object.keys(PLCAT).map(function(k){
-    return '<button data-f="'+k+'" style="color:'+PLCAT[k].c+'">'+PLCAT[k].lbl+'</button>';}).join('')+'</div><div class="fs" id="findSt"></div>';
-  d.addEventListener('click',function(e){var b=e.target.closest('[data-f]');if(!b)return;var k=b.getAttribute('data-f');
-    PLON[k]=!PLON[k];b.classList.toggle('on',PLON[k]);PLQ=null;findPlaces();});
-  this._d=d;return d;};
-FindCtl.prototype.onRemove=function(){this._d.remove();};
-map.addControl(new FindCtl(),'top-right');
-function findSt(t){var el=$('findSt');if(el)el.innerHTML=t;}
-function setPlaces(){PLF=FC(PL.map(function(x,i){return {type:'Feature',properties:{i:i,c:PLCAT[x.cat].c},geometry:{type:'Point',coordinates:[x.lon,x.lat]}};}));
-  if(MAPOK&&map.getSource('places'))map.getSource('places').setData(PLF);}
-function routePts(){var out=[];for(var i=0;i<T.stops.length-1;i++){var l=legOf(i);if(l&&l.pts)out.push(l.pts);}return out;}
-function findPlaces(){
-  var cats=Object.keys(PLON).filter(function(k){return PLON[k];});
-  if(!cats.length){PL=[];setPlaces();findSt('');return;}
+  food:{lbl:'🍴 Restaurants',one:'restaurant',many:'restaurants',ic:'🍴',c:'#d93025',tags:['meal'],g:'restaurants',
+    q:['nwr["amenity"~"^(restaurant|fast_food)$"]'],nom:['restaurant','fast food']},
+  cafe:{lbl:'☕ Coffee',one:'café',many:'cafés',ic:'☕',c:'#b06000',tags:['break'],g:'cafes',
+    q:['nwr["amenity"="cafe"]'],nom:['cafe']},
+  shop:{lbl:'🛒 Groceries',one:'shop',many:'shops',ic:'🛒',c:'#8e24aa',tags:['break'],g:'supermarkets',
+    q:['nwr["shop"~"^(supermarket|convenience|greengrocer|bakery)$"]','nwr["amenity"="marketplace"]'],nom:['supermarket','convenience store','bakery']},
+  hotel:{lbl:'🛏 Hotels',one:'hotel',many:'hotels',ic:'🛏',c:'#1a73e8',tags:['hotel'],g:'hotels',
+    q:['nwr["tourism"~"^(hotel|motel|guest_house|hostel)$"]'],nom:['hotel','motel','guest house']},
+  play:{lbl:'🛝 Playgrounds',one:'playground',many:'playgrounds',ic:'🛝',c:'#188038',tags:['break'],g:'playgrounds',
+    q:['nwr["leisure"="playground"]'],nom:['playground']},
+  other:{lbl:'',one:'place',many:'places',ic:'📍',c:'#d93025',tags:['break'],q:[],nom:[]}};
+var GCH=['food','cafe','shop','hotel','play'];
+// typed words that mean a category, and words that mean a kind of food
+var GWORDS=[[/^(restaurants?|food|eat|dinner|lunch|meals?)$/,'food'],[/^(caf[eé]s?|coffee)$/,'cafe'],
+  [/^(supermarkets?|groceries|grocery|markets?|shops?|shopping|bakery|bakeries)$/,'shop'],
+  [/^(hotels?|motels?|hostels?|accommodation|guest ?houses?|sleep|rooms?)$/,'hotel'],[/^(playgrounds?|kids?|children)$/,'play']];
+var CUIS=/^(pizza|sushi|burgers?|kebab|d[oö]ner|italian|chinese|turkish|greek|indian|thai|mexican|japanese|vietnamese|korean|vegan|vegetarian|steak|steak_house|seafood|fish|chicken|balkan|asian|french|german|austrian|croatian|serbian|bosnian|bulgarian|hungarian|slovenian|regional|local|pasta|ramen|noodles?|[cć]evap[cč]i[cć]i|cevapi|burek|grill|bbq|barbecue|breakfast|ice_cream|ice cream)$/;
+var GS={mode:null,q:null,list:[],sel:null,mk:[],hov:null,seq:0,view:null,msg:''};
+var PLZ=12,PLROUTEZ=8,PLMAX=60;
+
+function gsInit(){
+  var w=$('gs');if(!w)return;
+  $('gchips').innerHTML=GCH.map(function(k){return '<button type="button" data-c="'+k+'">'+PLCAT[k].lbl+'</button>';}).join('');
+  $('gchips').addEventListener('click',function(e){var b=e.target.closest('[data-c]');if(!b)return;var k=b.getAttribute('data-c');
+    if(GS.q&&GS.q.cat===k&&!GS.q.word&&!GS.q.text){gsClear();return;}
+    $('gq').value=PLCAT[k].lbl.replace(/^\S+\s/,'');gsRun({cat:k,label:PLCAT[k].lbl.replace(/^\S+\s/,'')});});
+  var tm=null,q=$('gq');
+  q.addEventListener('input',function(){clearTimeout(tm);$('gx').hidden=!q.value;tm=setTimeout(gsSuggest,250);});
+  q.addEventListener('focus',function(){if(q.value)gsSuggest();});
+  q.addEventListener('keydown',function(e){var s=$('gsug'),items=[].slice.call(s.querySelectorAll('[data-s]')),i=items.indexOf(s.querySelector('.act'));
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){if(!items.length)return;e.preventDefault();if(i>=0)items[i].classList.remove('act');
+      i=e.key==='ArrowDown'?(i+1)%items.length:(i<=0?items.length-1:i-1);items[i].classList.add('act');return;}
+    if(e.key==='Enter'){e.preventDefault();clearTimeout(tm);if(i>=0)items[i].click();else gsSubmit(q.value);return;}
+    if(e.key==='Escape'){if(!s.hidden)gsHideSug();else{q.blur();gsClear();}}});
+  $('gx').onclick=function(){q.value='';$('gx').hidden=true;gsHideSug();gsClear();q.focus();};
+  $('gsb').onclick=function(){gsSubmit(q.value);};
+  document.addEventListener('click',function(e){if(!e.target.closest('#gs'))gsHideSug();});
+  $('garea').onclick=function(){$('garea').hidden=true;if(GS.q)gsRun(GS.q);};
+  $('gpanel').addEventListener('click',gsPanelClick);
+  $('gpanel').addEventListener('mouseover',function(e){var r=e.target.closest('[data-i]');gsHover(r?+r.getAttribute('data-i'):null);});
+  $('gpanel').addEventListener('mouseleave',function(){gsHover(null);});
+  map.on('moveend',function(){if(!GS.q||!GS.view||GS.mode==='place')return;
+    var c=map.getCenter(),v=GS.view,far=hav(c.lat,c.lng,v.lat,v.lon)>v.span*0.3||Math.abs(map.getZoom()-v.z)>=1;
+    $('garea').hidden=!far;});
+  map.on('zoomend',gsLabels);}
+
+/* what the typed text asks for: a category, a kind of food, or a name */
+function gsParse(text){var t=text.trim().toLowerCase().replace(/\s+(near ?(me|here|by)?|nearby|around( here)?|here|in this area|along (my |the )?route|on (my |the )?route)$/,'').trim();
+  if(!t)return null;
+  for(var i=0;i<GWORDS.length;i++)if(GWORDS[i][0].test(t))return {cat:GWORDS[i][1],label:text.trim()};
+  var w=t.replace(/\s+(restaurants?|food|places?)$/,'');
+  if(CUIS.test(w)){w=w.replace(/^d[oö]ner$/,'kebab').replace(/^burgers$/,'burger').replace(/^ice cream$/,'ice_cream').replace(/^(cevapi|[cć]evap[cč]i[cć]i)$/,'cevap');
+    return {cat:'food',word:w,label:text.trim()};}
+  return {text:t,label:text.trim()};}
+function gsSubmit(text){gsHideSug();var p=gsParse(text||'');if(!p)return;$('gq').blur();gsRun(p);}
+
+/* suggestions while typing: matching categories, a search-this-area line, then places by name (Photon) */
+function gsSuggest(){var v=$('gq').value.trim(),s=$('gsug');if(v.length<2){gsHideSug();return;}
+  var lv=v.toLowerCase(),rows=[];
+  GCH.forEach(function(k){var l=PLCAT[k].lbl.replace(/^\S+\s/,'');if(l.toLowerCase().indexOf(lv)===0||PLCAT[k].many.indexOf(lv)===0)
+    rows.push('<div data-s="cat" data-c="'+k+'"><span class="gsi">'+PLCAT[k].ic+'</span><span>'+esc(l)+' <span class="mute">in this area</span></span></div>');});
+  rows.push('<div data-s="text"><span class="gsi">🔍</span><span>'+esc(v)+' <span class="mute">in this area</span></span></div>');
+  s.innerHTML=rows.join('')+'<div class="gsl mute small" id="gsugP">…</div>';s.hidden=false;
+  s.onclick=function(e){var r=e.target.closest('[data-s]');if(!r)return;var k=r.getAttribute('data-s');gsHideSug();$('gq').blur();
+    if(k==='cat'){var c=r.getAttribute('data-c');$('gq').value=PLCAT[c].lbl.replace(/^\S+\s/,'');gsRun({cat:c,label:$('gq').value});}
+    else if(k==='text')gsSubmit(v);
+    else if(k==='ph'){var x=GS.sug[+r.getAttribute('data-n')];$('gq').value=x.name;gsShowPlace(x);}};
+  var c=map.getCenter(),my=GS.sseq=(GS.sseq||0)+1;
+  photon(v,c.lat,c.lng,5).then(function(r){if(my!==GS.sseq||s.hidden)return;GS.sug=r;var el=$('gsugP');if(!el)return;
+    el.outerHTML=r.map(function(x,i){return '<div data-s="ph" data-n="'+i+'"><span class="gsi">'+PLCAT[x.cat].ic+'</span><span><b>'+esc(x.name)+'</b><br><span class="mute small">'+
+      esc([x.kindTxt,x.sub].filter(Boolean).join(' · '))+'</span></span></div>';}).join('');})
+  .catch(function(){var el=$('gsugP');if(el)el.remove();});}
+function gsHideSug(){var s=$('gsug');if(s){s.hidden=true;s.innerHTML='';}}
+
+function photon(q,lat,lon,lim){
+  return fetch('https://photon.komoot.io/api/?limit='+lim+'&lang=en&q='+encodeURIComponent(q)+(lat!=null?'&lat='+lat.toFixed(3)+'&lon='+lon.toFixed(3):''))
+    .then(function(r){if(!r.ok)throw new Error('Photon '+r.status);return r.json();})
+    .then(function(j){return (j.features||[]).map(function(f){var p=f.properties,c=f.geometry.coordinates,t={};
+      if(p.name)t.name=p.name;t[p.osm_key]=p.osm_value;
+      if(p.street)t['addr:street']=p.street;if(p.housenumber)t['addr:housenumber']=p.housenumber;if(p.city)t['addr:city']=p.city;if(p.postcode)t['addr:postcode']=p.postcode;
+      return {lat:c[1],lon:c[0],t:t,name:p.name||[p.street,p.housenumber].filter(Boolean).join(' ')||p.city||'place',cat:placeCat(t)||'other',
+        id:({N:'node',W:'way',R:'relation'})[p.osm_type]+'/'+p.osm_id,kindTxt:(p.osm_value||'').replace(/_/g,' '),
+        sub:[[p.street,p.housenumber].filter(Boolean).join(' '),p.city&&p.city!==p.name?p.city:'',p.city?'':p.state,p.country].filter(Boolean).join(', '),ext:p.extent,area:/^(place|boundary)$/.test(p.osm_key)};});});}
+
+/* one place picked by name: show just that one, fly there, open its details */
+function gsShowPlace(x){GS.q=null;GS.mode='place';GS.list=[x];GS.sel=0;$('garea').hidden=true;gsChips();
+  if(x.ext)map.fitBounds([[x.ext[0],x.ext[3]],[x.ext[2],x.ext[1]]],{padding:60,maxZoom:15,duration:700});
+  else map.flyTo({center:[x.lon,x.lat],zoom:Math.max(map.getZoom(),15),duration:700});
+  gsMarkers();gsDetail(0);gsMoreTags(x);}
+
+/* a search in the current view: everything in view when zoomed in; along the route when zoomed out */
+function gsRun(q){
+  GS.q=q;GS.mode='list';GS.sel=null;GS.far=false;GS.gmsg='';$('garea').hidden=true;gsChips();
   var z=map.getZoom(),b=map.getBounds(),la0=b.getSouth(),la1=b.getNorth(),lo0=b.getWest(),lo1=b.getEast(),routes=routePts(),boxes=[],near=false;
-  if(z>=PLZ){var dla=(la1-la0)*.15,dlo=(lo1-lo0)*.15;la0-=dla;la1+=dla;lo0-=dlo;lo1+=dlo;
-    var key=cats.join()+'|v';
-    // still inside the last searched area: nothing new to fetch
-    if(PLQ&&PLQ.key===key&&la0>=PLQ.b[0]-dla&&la1<=PLQ.b[1]+dla&&lo0>=PLQ.b[2]-dlo&&lo1<=PLQ.b[3]+dlo&&PLQ.b[1]-PLQ.b[0]<(la1-la0)*1.6)return;
-    PLQ={key:key,b:[la0,la1,lo0,lo1]};boxes=[[la0,lo0,la1,lo1]];}
+  var c=map.getCenter();GS.view={lat:c.lat,lon:c.lng,z:z,span:hav(la0,lo0,la1,lo1)};
+  if(z>=PLZ)boxes=[[la0,lo0,la1,lo1]];
   else if(z>=PLROUTEZ&&routes.length){near=true;
-    // the stretches of route in view, in boxes of about 25 km padded by 1 km
     routes.forEach(function(pts){for(var a=0;a<pts.length;a+=25){var bx=null;
       for(var k=a;k<Math.min(pts.length,a+26);k++){var p=pts[k];if(p[0]<la0||p[0]>la1||p[1]<lo0||p[1]>lo1)continue;
         if(!bx)bx=[p[0],p[1],p[0],p[1]];bx[0]=Math.min(bx[0],p[0]);bx[1]=Math.min(bx[1],p[1]);bx[2]=Math.max(bx[2],p[0]);bx[3]=Math.max(bx[3],p[1]);}
       if(bx){var dl=0.01,dg=0.01/Math.max(0.3,Math.cos(bx[0]*Math.PI/180));boxes.push([bx[0]-dl,bx[1]-dg,bx[2]+dl,bx[3]+dg]);}}});
-    var key2=cats.join()+'|r|'+boxes.map(function(x){return x.map(function(v){return v.toFixed(2);}).join();}).join(';');
-    if(PLQ&&PLQ.key===key2)return;PLQ={key:key2};
-    if(!boxes.length){PL=[];setPlaces();findSt('No route in view. Zoom in to search everywhere.');return;}
-    if(boxes.length>40){PL=[];setPlaces();findSt('Zoom in a little to search along the route.');return;}}
-  else{PLQ=null;PL=[];setPlaces();findSt(routes.length?'Zoom in to search along the route.':'Zoom in to search.');return;}
-  var q='[out:json][timeout:25];(';
-  boxes.forEach(function(bx){var bb=bx.map(function(v){return v.toFixed(4);}).join(',');
-    cats.forEach(function(c){PLCAT[c].q.forEach(function(x){q+=x+'('+bb+');';});});});
-  q+=');out center tags '+(PLMAX*2)+';';
-  var seq=++PLSEQ;findSt('Searching '+(near?'along the route':'this area')+'…');
-  // Overpass first; if it's down and this is a plain area search, Nominatim's category search (fewer results)
-  overpass(q).catch(function(e){if(near)throw e;findSt('OSM search busy, trying the slower one…');return nomPlaces(cats,[la0,lo0,la1,lo1]);})
-  .then(function(j){if(seq!==PLSEQ)return;var out=[],seen={};
+    if(!boxes.length)return gsTextElsewhere(q,'No part of your route is in view.');
+    if(boxes.length>40)return gsMsg('Zoom in a little to search along this much route.');}
+  else return gsTextElsewhere(q,routes.length?'Zoom in to search here (or to a stretch of your route).':'Zoom in to search here.');
+  var stm=[];
+  if(q.cat)PLCAT[q.cat].q.forEach(function(x){if(q.word){var w=ovEsc(q.word);stm.push(x+'["cuisine"~"'+w+'",i]');stm.push(x+'["name"~"'+w+'",i]');}else stm.push(x);});
+  else{var w=ovEsc(q.text);['amenity','shop','tourism','leisure','highway'].forEach(function(k){stm.push('nwr["name"~"'+w+'",i]["'+k+'"]');stm.push('nwr["brand"~"'+w+'",i]["'+k+'"]');});}
+  var oq='[out:json][timeout:25];(';
+  boxes.forEach(function(bx){var bb=bx.map(function(v){return v.toFixed(4);}).join(',');stm.forEach(function(x){oq+=x+'('+bb+');';});});
+  oq+=');out center tags 1500;';
+  var my=++GS.seq;GS.list=[];gsMarkers();gsMsg('<span class="gspin"></span> Searching '+(near?'along your route':'this area')+'…');
+  var bbox=[la0,lo0,la1,lo1];
+  overpass(oq).catch(function(e){if(near)throw e;gsMsg('<span class="gspin"></span> The main OSM search is busy, trying a slower one…');
+      return nomPlaces(q.cat?PLCAT[q.cat].nom:[q.text],bbox);})
+  .then(function(j){if(my!==GS.seq)return;var out=[],seen={};
     (j.elements||[]).forEach(function(el){var lat=el.lat!=null?el.lat:(el.center&&el.center.lat),lon=el.lon!=null?el.lon:(el.center&&el.center.lon);
-      if(lat==null||seen[el.type+el.id])return;seen[el.type+el.id]=1;var t=el.tags||{},cat=placeCat(t);
-      if(!cat||cats.indexOf(cat)<0)return;
+      if(lat==null||seen[el.type+el.id])return;seen[el.type+el.id]=1;var t=el.tags||{},cat=placeCat(t)||'other';
+      if(q.cat&&cat!==q.cat)return;
+      if(q.word&&((t.cuisine||'')+' '+(t.name||'')).toLowerCase().indexOf(q.word.replace(/_/g,' ').slice(0,5))<0&&(t.cuisine||'').indexOf(q.word)<0)return;
       if(near&&!routes.some(function(pts){return nearestD({pts:pts},lat,lon).d<=1;}))return;
       out.push({lat:lat,lon:lon,cat:cat,t:t,name:t.name||t.brand||PLCAT[cat].one,id:el.type+'/'+el.id});});
-    var c=map.getCenter();out.sort(function(a,b){return hav(a.lat,a.lon,c.lat,c.lng)-hav(b.lat,b.lon,c.lat,c.lng);});
-    var cut=out.length>PLMAX;PL=out.slice(0,PLMAX);setPlaces();
-    findSt(cats.map(function(k){var n=PL.filter(function(x){return x.cat===k;}).length;return n+' '+PLCAT[k].one+(n===1?'':'s');}).join(', ')+
-      (near?' within 1 km of the route':'')+(cut?' (nearest '+PLMAX+'; zoom in for the rest)':'')+'. Tap a dot to add it.');})
-  .catch(function(e){if(seq!==PLSEQ)return;PLQ=null;findSt('<span class="bad">Search failed: '+esc(e.message||'no answer')+'.</span> Move the map to retry.');});}
-var NOMPH={food:['restaurant','fast food'],shop:['supermarket','convenience store','marketplace'],hotel:['hotel','motel','guest house','hostel']};
-function nomPlaces(cats,bx){var vb=[bx[1],bx[2],bx[3],bx[0]].map(function(v){return v.toFixed(4);}).join(','),els=[],ok=0,err=null;
-  var jobs=[];cats.forEach(function(c){NOMPH[c].forEach(function(ph){jobs.push(ph);});});
-  return Promise.all(jobs.map(function(ph){
+    if(!out.length&&q.text)return gsTextElsewhere(q,'');
+    gsSort(out,near);GS.near=near;GS.total=out.length;GS.list=out.slice(0,PLMAX);
+    GS.list.forEach(function(x){x.kw=tagKeywords(x.t,x.cat);});
+    gsMarkers();gsList();gsGoogle(q,bbox,my);})
+  .catch(function(e){if(my!==GS.seq)return;gsMsg('<span class="bad">The search failed: '+esc(e.message||'no answer')+'.</span> Try again in a moment.');});}
+function ovEsc(s){return s.replace(/[\\"]/g,'').replace(/[.*+?^${}()|[\]]/g,'\\\\$&');}
+// a name that isn't in view: look it up anywhere (Photon), nearest first
+function gsTextElsewhere(q,why){
+  if(!q.text){gsMarkers([]);return gsMsg(why);}
+  var c=map.getCenter(),my=++GS.seq;gsMsg('<span class="gspin"></span> Looking further afield…');
+  photon(q.text,c.lat,c.lng,8).then(function(r){if(my!==GS.seq)return;
+    if(!r.length)return gsMsg((why?why+' ':'')+'Nothing called “'+esc(q.label)+'” found.');
+    if(r.length===1||r[0].area){gsShowPlace(r[0]);return;}
+    r.forEach(function(x){x.kw=tagKeywords(x.t,x.cat);});GS.list=r;GS.near=false;GS.total=r.length;GS.far=true;gsMarkers();gsList();
+    var bb=new maplibregl.LngLatBounds();r.forEach(function(x){bb.extend([x.lon,x.lat]);});map.fitBounds(bb,{padding:80,maxZoom:14,duration:700});})
+  .catch(function(){gsMsg('<span class="bad">The place search didn\'t answer.</span>');});}
+function gsSort(out,near){
+  if(near){out.forEach(function(x){var b=bestInsert(x.lat,x.lon);x._at=b.at*1e5+(function(){var l=legOf(b.at-1);return l&&l.pts?nearestK(l,x.lat,x.lon):0;})();});
+    out.sort(function(a,b){return a._at-b._at;});return;}
+  var c=map.getCenter();out.sort(function(a,b){return gsScore(b,c)-gsScore(a,c);});}
+// rated places first (a rating pulled toward 4.0 when it rests on few reviews), then the nearest
+function gsScore(x,c){var d=hav(x.lat,x.lon,c.lat,c.lng);
+  if(x.g&&x.g.rating){var n=x.g.n||0;return 10+(x.g.rating*n+4*20)/(n+20)-d*0.05;}return -d;}
+
+function gsMsg(h){var p=$('gpanel');p.hidden=false;p.innerHTML='<div class="gph"><span class="gpt">'+esc(GS.q?GS.q.label:'')+'</span><button class="gic" data-g="close" title="Close">✕</button></div><div class="gmsg">'+h+'</div>';}
+function gsClear(){GS.q=null;GS.mode=null;GS.list=[];GS.sel=null;GS.seq++;gsMarkers();$('gpanel').hidden=true;$('garea').hidden=true;gsChips();}
+function gsChips(){[].forEach.call($('gchips').children,function(b){b.classList.toggle('on',!!(GS.q&&GS.q.cat===b.getAttribute('data-c')&&!GS.q.word&&!GS.q.text));});}
+
+/* ---- markers ---- */
+function gsMarkers(){
+  GS.mk.forEach(function(m){m.remove();});GS.mk=[];
+  GS.list.forEach(function(x,i){var el=document.createElement('div');el.className='gpin';el.style.setProperty('--c',PLCAT[x.cat].c);
+    el.innerHTML='<i class="gpd"><b>'+PLCAT[x.cat].ic+'</b></i><span class="gpl">'+esc(x.name)+(x.g&&x.g.rating?' <span class="gpr">'+x.g.rating.toFixed(1)+'★</span>':'')+'</span>';
+    el.title=x.name;
+    el.addEventListener('click',function(e){e.stopPropagation();markerHit=Date.now();gsDetail(i);});
+    el.addEventListener('mouseenter',function(){gsHover(i);});el.addEventListener('mouseleave',function(){gsHover(null);});
+    GS.mk.push(new maplibregl.Marker({element:el,anchor:'bottom'}).setLngLat([x.lon,x.lat]).addTo(map));});
+  gsLabels();gsSelMark();}
+function gsLabels(){var on=map.getZoom()>=14||GS.list.length<=12;GS.mk.forEach(function(m){m.getElement().classList.toggle('nl',!on);});}
+function gsSelMark(){GS.mk.forEach(function(m,i){m.getElement().classList.toggle('sel',i===GS.sel);});}
+function gsHover(i){if(GS.hov===i)return;GS.hov=i;
+  GS.mk.forEach(function(m,j){m.getElement().classList.toggle('hov',j===i);});
+  [].forEach.call(document.querySelectorAll('#gpanel [data-i]'),function(r){r.classList.toggle('hov',+r.getAttribute('data-i')===i);});}
+
+/* ---- the panel: a list of results, or one place's details ---- */
+function gsStars(r){return '<span class="grt">'+r.toFixed(1)+'</span> <span class="gst" style="--r:'+r+'">★★★★★</span>';}
+function gsRating(x){if(!x.g||!x.g.rating)return '';
+  return '<div class="grow">'+gsStars(x.g.rating)+' <span class="mute">('+(x.g.n||0).toLocaleString('en')+')</span>'+(x.g.price?' · '+x.g.price:'')+'</div>';}
+function gsKind(x){var t=x.t;
+  var k={restaurant:'Restaurant',fast_food:'Fast food',cafe:'Café',marketplace:'Market',supermarket:'Supermarket',convenience:'Convenience shop',greengrocer:'Greengrocer',
+    bakery:'Bakery',hotel:'Hotel',motel:'Motel',guest_house:'Guest house',hostel:'Hostel',playground:'Playground'}[t.amenity||t.shop||t.tourism||t.leisure];
+  if(!k&&x.g&&x.g.type)k=x.g.type;if(!k)k=(x.kindTxt||PLCAT[x.cat].one).replace(/^./,function(c){return c.toUpperCase();});
+  if(t.stars&&+t.stars)k+=' · '+'★'.repeat(Math.min(5,parseInt(t.stars,10)));
+  return k;}
+function gsWhere(x){var b=T.stops.length>1?bestInsert(x.lat,x.lon):null,s=[];
+  if(b&&b.at<T.stops.length)s.push(b.d<0.3?'on your route':b.d<10?b.d.toFixed(1)+' km off your route':Math.round(b.d)+' km off your route');
+  var a=[x.t['addr:street'],x.t['addr:housenumber']].filter(Boolean).join(' ');if(a)s.push(a);else if(x.t['addr:city'])s.push(x.t['addr:city']);else if(x.sub)s.push(x.sub);
+  return s.join(' · ');}
+function gsOpen(x){var st=ohState(x.t.opening_hours,new Date());
+  if(!st){if(x.g&&x.g.open!=null)return x.g.open?'<span class="good">Open now</span>':'<span class="bad">Closed now</span>';return '';}
+  return st.txt;}
+function gsKw(x){var k=(x.kw||[]).slice(0,5),r=x.rk||[];
+  if(!k.length&&!r.length)return '';
+  return '<div class="gkw">'+(k.length?esc(k.join(' · ')):'')+(r.length?(k.length?'<br>':'')+'<i>Reviews mention: '+esc(r.join(', '))+'</i>':'')+'</div>';}
+function gsList(){
+  var p=$('gpanel'),q=GS.q||{};p.hidden=false;
+  var head=GS.list.length?(GS.total>GS.list.length?'Top '+GS.list.length+' of '+GS.total:GS.list.length+' result'+(GS.list.length===1?'':'s'))+
+    (GS.near?' within 1 km of your route, in trip order':GS.far?' (not in view)':' in this area'):'Nothing found here. Zoom out or move the map, then “Search this area”.';
+  var rows=GS.list.map(function(x,i){var open=gsOpen(x),where=gsWhere(x);
+    return '<div class="gr" data-i="'+i+'"><div class="grm"><div class="grn">'+esc(x.name)+'</div>'+gsRating(x)+
+      '<div class="grs">'+esc(gsKind(x))+(where?' · '+esc(where):'')+'</div>'+(open?'<div class="grs">'+open+'</div>':'')+gsKw(x)+'</div>'+
+      '<div class="gra"><button class="gadd" data-g="add" data-i="'+i+'" title="Add to trip">＋</button></div></div>';}).join('');
+  p.innerHTML='<div class="gph"><span class="gpt">'+esc(q.label||'')+'</span><button class="gic" data-g="close" title="Close">✕</button></div>'+
+    '<div class="gsub small mute">'+head+'</div>'+
+    (GS.gmsg?'<div class="gsub small">'+GS.gmsg+'</div>':'')+rows+
+    '<div class="gfoot small mute">Places © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'+
+    (GS.list.some(function(x){return x.g;})?' · ratings and reviews from Google':'')+
+    (!gkey()?'. Ratings need a Google key: <a href="#" data-g="gset">add one</a>.':'.')+'</div>';
+  p.scrollTop=0;}
+function gsDetail(i){var x=GS.list[i];if(!x)return;GS.sel=i;gsSelMark();var p=$('gpanel');p.hidden=false;
+  var t=x.t,open=gsOpen(x),where=gsWhere(x),web=t.website||t['contact:website']||(x.g&&x.g.web),tel=t.phone||t['contact:phone']||(x.g&&x.g.tel);
+  var city=t['addr:city']||x.sub||'',qn=encodeURIComponent(x.name+(city?' '+city:''));
+  var links=[['Google Maps',x.g&&x.g.url?x.g.url:'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(x.name)+'%20'+x.lat.toFixed(5)+','+x.lon.toFixed(5)],
+    ['Tripadvisor','https://www.tripadvisor.com/Search?q='+qn],['Yelp','https://www.yelp.com/search?find_desc='+encodeURIComponent(x.name)+'&find_loc='+encodeURIComponent(city||(x.lat.toFixed(4)+','+x.lon.toFixed(4)))]];
+  if(web&&/^https?:\/\//.test(web))links.unshift(['Website',web]);
+  var hours=x.g&&x.g.hours?x.g.hours:(t.opening_hours?t.opening_hours.split(/\s*;\s*/):[]);
+  var desc=t.description||(x.g&&x.g.summary)||'';
+  var revs=(x.g&&x.g.reviews||[]).slice(0,3);
+  p.innerHTML='<div class="gph">'+(GS.mode==='list'?'<button class="gic" data-g="back" title="Back to results">‹</button>':'')+
+      '<span class="gpt">'+esc(x.name)+'</span><button class="gic" data-g="close" title="Close">✕</button></div>'+
+    '<div class="gdt">'+gsRating(x)+'<div class="grs">'+esc(gsKind(x))+(x.t.cuisine?' · '+esc(x.t.cuisine.replace(/_/g,' ').replace(/;/g,', ')):'')+'</div>'+
+    '<div class="gacts"><button class="pri" data-g="add" data-i="'+i+'">＋ Add to trip</button>'+
+      links.map(function(l){return '<a class="gbtn" href="'+esc(l[1])+'" target="_blank" rel="noopener">'+l[0]+' ↗</a>';}).join('')+'</div>'+
+    (where?'<div class="gln">📍 '+esc(where)+(t['addr:city']&&where.indexOf(t['addr:city'])<0?', '+esc(t['addr:city']):'')+'</div>':'')+
+    (open||hours.length?'<div class="gln">🕒 '+(open||'Hours')+(hours.length?'<div class="ghr small">'+hours.map(esc).join('<br>')+'</div>':'')+'</div>':'')+
+    (tel?'<div class="gln">📞 <a href="tel:'+esc(tel.replace(/[^\d+]/g,''))+'">'+esc(tel)+'</a></div>':'')+
+    (desc?'<div class="gln gdesc">“'+esc(desc.length>300?desc.slice(0,297)+'…':desc)+'”</div>':'')+
+    gsKw(x)+
+    (revs.length?'<div class="grev"><div class="small mute">Reviews from Google</div>'+revs.map(function(r){
+      return '<div class="grv"><span class="gst" style="--r:'+(r.rating||0)+'">★★★★★</span> <span class="small mute">'+esc(r.author||'')+(r.when?' · '+esc(r.when):'')+'</span><br>'+
+        esc((r.text||'').length>260?r.text.slice(0,257)+'…':r.text||'')+'</div>';}).join('')+'</div>':'')+
+    '<div class="gfoot small mute">'+(x.id?'<a href="https://www.openstreetmap.org/'+esc(x.id)+'" target="_blank" rel="noopener">On OpenStreetMap</a>':'Found on Google')+
+      (x.g&&x.id?' · rating and reviews from Google':'')+'</div></div>';
+  p.scrollTop=0;
+  if(!map.getBounds().contains([x.lon,x.lat]))map.easeTo({center:[x.lon,x.lat],duration:500});}
+function gsPanelClick(e){var a=e.target.closest('[data-g]');
+  if(a){var g=a.getAttribute('data-g');e.preventDefault();e.stopPropagation();
+    if(g==='close'){gsClear();return;}
+    if(g==='back'){GS.sel=null;gsSelMark();gsList();return;}
+    if(g==='add'){var x=GS.list[+a.getAttribute('data-i')];if(!x)return;
+      openAdd({lat:x.lat,lng:x.lon},{place:x,name:x.name});return;}
+    if(g==='gset'){var d=$('dSearch');d.open=true;d.scrollIntoView({behavior:'smooth'});$('gKey').focus();return;}
+    return;}
+  if(e.target.closest('a'))return;
+  var r=e.target.closest('[data-i]');if(r){var i=+r.getAttribute('data-i');gsDetail(i);var x2=GS.list[i];map.easeTo({center:[x2.lon,x2.lat],duration:500});}}
+// a place picked from the suggestions has only Photon's few tags: fetch the full OSM record
+function gsMoreTags(x){var m=/^(node|way|relation)\/(\d+)$/.exec(x.id||'');if(!m)return;
+  overpass('[out:json][timeout:15];'+m[1]+'('+m[2]+');out tags center;').then(function(j){var el=(j.elements||[])[0];if(!el||!el.tags)return;
+    for(var k in el.tags)x.t[k]=el.tags[k];x.name=el.tags.name||x.name;x.cat=placeCat(x.t)||x.cat;x.kw=tagKeywords(x.t,x.cat);
+    if(GS.list[0]===x&&GS.mode==='place'){gsMarkers();gsDetail(0);}}).catch(function(){});}
+
+/* ---- what OSM's tags say about a place, as short keywords ---- */
+function tagKeywords(t,cat){var k=[],y=function(v){return v==='yes'||v==='only'||v==='designated';};
+  if(t.cuisine)t.cuisine.split(';').slice(0,3).forEach(function(c){k.push(c.trim().replace(/_/g,' '));});
+  if(y(t['diet:vegan']))k.push(t['diet:vegan']==='only'?'vegan only':'vegan options');
+  else if(y(t['diet:vegetarian']))k.push(t['diet:vegetarian']==='only'?'vegetarian only':'vegetarian options');
+  if(y(t['diet:halal']))k.push('halal');if(y(t['diet:gluten_free']))k.push('gluten-free');
+  if(y(t.outdoor_seating))k.push('outdoor seating');if(y(t.takeaway))k.push('takeaway');if(y(t.drive_through))k.push('drive-through');
+  if(y(t.highchair)||y(t.changing_table)||y(t.kids_area)||y(t['kids_area:indoor']))k.push('kid-friendly');
+  if(y(t.wheelchair))k.push('wheelchair accessible');
+  if(t.internet_access&&/^(wlan|yes|wifi)$/.test(t.internet_access))k.push('Wi-Fi');
+  if(y(t.air_conditioning))k.push('air-conditioned');if(t.smoking==='no')k.push('non-smoking');
+  if(/^(yes|leashed)$/.test(t.dog||''))k.push('dogs welcome');
+  if(t.reservation==='required')k.push('booking required');else if(t.reservation==='recommended')k.push('booking recommended');
+  if(y(t.organic))k.push('organic');if(y(t.self_service))k.push('self-service');
+  if(cat==='hotel'){if(t.rooms)k.push(t.rooms+' rooms');if(y(t.parking)||t.parking&&t.parking!=='no')k.push('parking');
+    if(+t['capacity:charging']||y(t['amenity:charging_station']))k.push('EV charging');if(y(t.breakfast))k.push('breakfast');
+    if(y(t.swimming_pool))k.push('pool');if(y(t.pets)||y(t['pets_allowed']))k.push('pets allowed');}
+  if(cat==='play'){if(t.surface)k.push(t.surface.replace(/_/g,' '));if(t.min_age||t.max_age)k.push('ages '+(t.min_age||'0')+'–'+(t.max_age||''));}
+  if(t.brand&&t.brand!==t.name)k.push(t.brand);
+  return k;}
+
+/* ---- opening hours: the common OSM forms ("Mo-Fr 08:00-20:00; Sa 09:00-14:00", "24/7", "off") ---- */
+var DAYS=['Mo','Tu','We','Th','Fr','Sa','Su'];
+function ohParse(s){if(!s)return null;s=s.trim();if(/^24\/7$/.test(s))return {all:true};
+  var map0={},any=false;
+  var parts=s.split(/\s*;\s*/);
+  for(var i=0;i<parts.length;i++){var part=parts[i].trim().replace(/\s*,\s*(PH|SH)\b/g,'').replace(/^(PH|SH)\s*,\s*/,'');if(!part||/^(PH|SH)\b/.test(part))continue;
+    var m=/^((?:[A-Z][a-z](?:\s*-\s*[A-Z][a-z])?)(?:\s*,\s*[A-Z][a-z](?:\s*-\s*[A-Z][a-z])?)*)?\s*(.*)$/.exec(part);if(!m)return null;
+    var days=[];
+    if(m[1]){var ok=true;m[1].split(/\s*,\s*/).forEach(function(r){var ab=r.split(/\s*-\s*/),a=DAYS.indexOf(ab[0]),b=ab[1]?DAYS.indexOf(ab[1]):a;
+        if(a<0||b<0){ok=false;return;}for(var d=a;;d=(d+1)%7){days.push(d);if(d===b)break;}});if(!ok)return null;}
+    else days=[0,1,2,3,4,5,6];
+    var rest=m[2].replace(/,\s*PH\s+off/i,'').trim(),times=[];
+    if(/^(off|closed)$/i.test(rest))times=[];
+    else if(/^24\/7$/.test(rest))times=[[0,1440]];
+    else{var rs=rest.split(/\s*,\s*/);for(var j=0;j<rs.length;j++){var tm=/^(\d{1,2}):(\d\d)\s*-\s*(\d{1,2}):(\d\d)\+?$/.exec(rs[j]);if(!tm)return null;
+      var a1=+tm[1]*60+ +tm[2],b1=+tm[3]*60+ +tm[4];if(b1<=a1)b1+=1440;times.push([a1,b1]);}}
+    days.forEach(function(d){map0[d]=times;});any=true;}
+  return any?{days:map0}:null;}
+function ohState(s,now){var p=ohParse(s);if(!p)return null;if(p.all)return {txt:'<span class="good">Open 24 hours</span>'};
+  var d=(now.getDay()+6)%7,m=now.getHours()*60+now.getMinutes(),f=function(x){x=x%1440;return ('0'+Math.floor(x/60)).slice(-2)+':'+('0'+x%60).slice(-2);};
+  var today=p.days[d]||[],prev=p.days[(d+6)%7]||[];
+  for(var i=0;i<prev.length;i++)if(prev[i][1]>1440&&m<prev[i][1]-1440)return {txt:'<span class="good">Open</span> · closes '+f(prev[i][1])};
+  for(i=0;i<today.length;i++)if(m>=today[i][0]&&m<today[i][1])return {txt:(today[i][1]-m<=60?'<span class="warn">Closes soon</span>':'<span class="good">Open</span>')+' · closes '+f(today[i][1])};
+  for(i=0;i<today.length;i++)if(today[i][0]>m)return {txt:'<span class="bad">Closed</span> · opens '+f(today[i][0])};
+  for(var k=1;k<=7;k++){var nx=p.days[(d+k)%7];if(nx&&nx.length)return {txt:'<span class="bad">Closed</span> · opens '+(k===1?'tomorrow':DAYS[(d+k)%7])+' '+f(nx[0][0])};}
+  return {txt:'<span class="bad">Closed</span>'};}
+
+/* ---- Google ratings (optional; the user's own key, Maps JavaScript API with Places) ---- */
+var GMP=null;
+function gkey(){var e=$('gKey');return e?(e.value||'').trim():'';}
+function gmaps(){if(GMP)return GMP;var k=gkey();
+  GMP=new Promise(function(res,rej){var done=false;
+    window.gm_authFailure=function(){GMP=null;GS.gerr='Google rejected the key (check that the Places API (New) and Maps JavaScript API are enabled, and the key allows this site).';if(!done){done=true;rej(new Error(GS.gerr));}};
+    window.__gmcb=function(){done=true;res(google.maps);};
+    var s=document.createElement('script');s.async=true;
+    s.src='https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(k)+'&v=weekly&loading=async&callback=__gmcb';
+    s.onerror=function(){GMP=null;if(!done){done=true;rej(new Error('the Google script did not load'));}};document.head.appendChild(s);});
+  return GMP;}
+var GPRICE={FREE:'Free',INEXPENSIVE:'€',MODERATE:'€€',EXPENSIVE:'€€€',VERY_EXPENSIVE:'€€€€'};
+function gsGoogle(q,bb,my){GS.gmsg='';
+  if(!gkey()||GS.near||GS.far)return;
+  var text=q.cat?(q.word?q.word+' '+PLCAT[q.cat].g:PLCAT[q.cat].g):q.text;
+  GS.gmsg='<span class="gspin"></span> Fetching Google ratings…';gsList();
+  gmaps().then(function(g){return g.importLibrary('places');}).then(function(lib){
+    return lib.Place.searchByText({textQuery:text,maxResultCount:20,locationRestriction:{south:bb[0],west:bb[1],north:bb[2],east:bb[3]},
+      fields:['id','displayName','location','rating','userRatingCount','priceLevel','editorialSummary','reviews','googleMapsURI','primaryTypeDisplayName',
+        'formattedAddress','regularOpeningHours','websiteURI','nationalPhoneNumber']});})
+  .then(function(r){if(my!==GS.seq)return;var ps=r.places||[],added=0,matched=0;
+    ps.forEach(function(p){var lat=p.location.lat(),lon=p.location.lng(),name=p.displayName||'';
+      var g={rating:p.rating||null,n:p.userRatingCount||0,price:GPRICE[p.priceLevel]||'',url:p.googleMapsURI,type:p.primaryTypeDisplayName||'',
+        summary:p.editorialSummary||'',hours:p.regularOpeningHours&&p.regularOpeningHours.weekdayDescriptions,web:p.websiteURI,tel:p.nationalPhoneNumber,
+        reviews:(p.reviews||[]).map(function(v){return {rating:v.rating,text:v.text||'',author:v.authorAttribution&&v.authorAttribution.displayName,when:v.relativePublishTimeDescription};})};
+      var best=null,bd=1e9;GS.list.forEach(function(x){if(x.g)return;var d=hav(lat,lon,x.lat,x.lon)*1000;
+        var sim=gsSim(name,x.name);if((d<60&&sim>0)||(d<200&&sim>=0.5)){var sc=d-sim*100;if(sc<bd){bd=sc;best=x;}}});
+      if(best){best.g=g;matched++;}
+      else{var cat=q.cat||'other';GS.list.push({lat:lat,lon:lon,cat:cat,t:{name:name,'addr:full':p.formattedAddress||''},name:name,g:g,kw:[],sub:p.formattedAddress||'',id:''});added++;}});
+    var c=map.getCenter();GS.list.sort(function(a,b){return gsScore(b,c)-gsScore(a,c);});
+    GS.total=Math.max(GS.total,GS.list.length);GS.gmsg='';gsMarkers();if(GS.sel==null)gsList();
+    gsReviewKeywords(my);})
+  .catch(function(e){if(my!==GS.seq)return;GS.gmsg='<span class="bad">No Google ratings: '+esc(GS.gerr||e.message||'the call failed')+'</span>';if(GS.sel==null)gsList();});}
+function gsSim(a,b){var w=function(s){return (s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').split(/[^a-z0-9]+/).filter(function(x){return x.length>1;});};
+  var A=w(a),B=w(b);if(!A.length||!B.length)return 0;var n=A.filter(function(x){return B.indexOf(x)>=0;}).length;return n/Math.min(A.length,B.length);}
+/* what the reviews talk about: Claude picks the topics when there's an Anthropic key; otherwise
+   the words that come up in more than one review */
+var STOPW=('the a an and or but of to in on at for with is was were are be been this that it its we our you your they them their there here very so too not no '+
+  'had have has just really also all one two from by as if what when which who would could should will can get got food place good great nice best '+
+  'restaurant hotel staff time back again come came went go visit visited would recommend definitely highly amazing excellent lovely well').split(' ');
+function gsReviewKeywords(my){
+  var xs=GS.list.filter(function(x){return x.g&&x.g.reviews&&x.g.reviews.length&&!x.rk;});if(!xs.length)return;
+  xs.forEach(function(x){x.rk=freqWords(x.g.reviews.map(function(r){return r.text;}));});
+  if(GS.sel==null)gsList();else gsDetail(GS.sel);
+  if(!key())return;
+  var input=xs.map(function(x,i){return {i:i,name:x.name,reviews:x.g.reviews.slice(0,5).map(function(r){return (r.text||'').slice(0,500);})};});
+  sdk().then(function(Anthropic){var client=new Anthropic({apiKey:key(),dangerouslyAllowBrowser:true});
+    return client.messages.create({model:'claude-haiku-5-5',max_tokens:2000,output_config:{effort:'low'},
+      system:'For each place, list 3 to 5 short topics (1 to 3 words, lowercase, in English) that its reviews mention most: dishes, atmosphere, service, value, cleanliness, parking, kid-friendliness and so on. Positive or negative both count; write "slow service" rather than "service". Answer with JSON only: {"<i>": ["topic", ...], ...}.',
+      messages:[{role:'user',content:JSON.stringify(input)}]});})
+  .then(function(msg){if(my!==GS.seq)return;var tx='';msg.content.forEach(function(b){if(b.type==='text')tx+=b.text;});
+    var j=JSON.parse(tx.slice(tx.indexOf('{'),tx.lastIndexOf('}')+1));
+    xs.forEach(function(x,i){var v=j[i]||j[String(i)];if(Array.isArray(v)&&v.length)x.rk=v.slice(0,5).map(String);});
+    if(GS.sel==null)gsList();else gsDetail(GS.sel);})
+  .catch(function(){});}
+function freqWords(texts){var cnt={};
+  texts.forEach(function(t){var seen={};(t||'').toLowerCase().split(/[^a-zà-ž]+/).forEach(function(w){
+    if(w.length<4||STOPW.indexOf(w)>=0||seen[w])return;seen[w]=1;cnt[w]=(cnt[w]||0)+1;});});
+  return Object.keys(cnt).filter(function(w){return cnt[w]>=2;}).sort(function(a,b){return cnt[b]-cnt[a];}).slice(0,4);}
+
+/* ---- shared helpers ---- */
+function routePts(){var out=[];for(var i=0;i<T.stops.length-1;i++){var l=legOf(i);if(l&&l.pts)out.push(l.pts);}return out;}
+function nomPlaces(phrases,bx){var vb=[bx[1],bx[2],bx[3],bx[0]].map(function(v){return v.toFixed(4);}).join(','),els=[],ok=0,err=null;
+  return Promise.all(phrases.map(function(ph){
     return nominatim('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=40&bounded=1&extratags=1&accept-language=en&viewbox='+vb+'&q='+encodeURIComponent(ph))
       .then(function(r){ok++;r.forEach(function(x){var t=x.extratags||{};t[x.category]=x.type;if(x.name)t.name=x.name;
         els.push({type:x.osm_type,id:x.osm_id,lat:+x.lat,lon:+x.lon,tags:t});});},function(e){err=e;});}))
   .then(function(){if(!ok)throw err||new Error('no answer');return {elements:els};});}
 function placeCat(t){
   if(/^(restaurant|fast_food)$/.test(t.amenity||''))return 'food';
-  if(/^(supermarket|convenience|greengrocer)$/.test(t.shop||'')||t.amenity==='marketplace')return 'shop';
-  if(/^(hotel|motel|guest_house|hostel)$/.test(t.tourism||''))return 'hotel';return null;}
-function placeInfo(x){var t=x.t,bits=[];
-  var kind={restaurant:'restaurant',fast_food:'fast food',marketplace:'market',supermarket:'supermarket',convenience:'convenience shop',greengrocer:'greengrocer',
-    hotel:'hotel',motel:'motel',guest_house:'guest house',hostel:'hostel'}[t.amenity||t.shop||t.tourism]||PLCAT[x.cat].one;
-  bits.push(kind+(t.stars?' '+'★'.repeat(Math.min(5,parseInt(t.stars,10)||0)):''));
-  if(t.cuisine)bits.push(t.cuisine.replace(/_/g,' ').replace(/;/g,', '));
-  if(t.brand&&t.brand!==x.name)bits.push(t.brand);
-  var h='<b>'+esc(x.name)+'</b><br><span class="mute">'+esc(bits.join(' · '))+'</span>';
-  if(t.opening_hours)h+='<br><span class="small">🕒 '+esc(t.opening_hours)+'</span>';
-  var web=t.website||t['contact:website'],tel=t.phone||t['contact:phone'];
-  if(web||tel)h+='<br><span class="small">'+(web&&/^https?:\/\//.test(web)?'<a href="'+esc(web)+'" target="_blank" rel="noopener">website</a>':'')+
-    (web&&tel?' · ':'')+(tel?esc(tel):'')+'</span>';
-  h+='<br><a class="small" href="https://www.openstreetmap.org/'+esc(x.id)+'" target="_blank" rel="noopener">on OpenStreetMap</a>';
+  if(t.amenity==='cafe')return 'cafe';
+  if(/^(supermarket|convenience|greengrocer|bakery)$/.test(t.shop||'')||t.amenity==='marketplace')return 'shop';
+  if(/^(hotel|motel|guest_house|hostel)$/.test(t.tourism||''))return 'hotel';
+  if(t.leisure==='playground')return 'play';return null;}
+function placeInfo(x){var t=x.t;
+  var h='<b>'+esc(x.name)+'</b>'+(x.g&&x.g.rating?'<br>'+gsStars(x.g.rating)+' <span class="mute">('+(x.g.n||0)+')</span>':'')+
+    '<br><span class="mute">'+esc(gsKind(x))+(t.cuisine?' · '+esc(t.cuisine.replace(/_/g,' ').replace(/;/g,', ')):'')+'</span>';
+  var o=gsOpen(x);if(o)h+='<br><span class="small">🕒 '+o+'</span>';
   return h;}
-function placeAt(pt){if(!MAPOK||!PL.length||!map.getLayer('places'))return null;
-  var f=map.queryRenderedFeatures([[pt.x-10,pt.y-10],[pt.x+10,pt.y+10]],{layers:['places']}),best=null,bd=1e9;
-  f.forEach(function(x){var p=PL[x.properties.i];if(!p)return;var q=map.project([p.lon,p.lat]),d=(q.x-pt.x)*(q.x-pt.x)+(q.y-pt.y)*(q.y-pt.y);if(d<bd){bd=d;best=p;}});
-  return best;}
-var plTm=null;map.on('moveend',function(){if(!Object.keys(PLON).some(function(k){return PLON[k];}))return;
-  clearTimeout(plTm);plTm=setTimeout(findPlaces,600);});
 function isDarkTheme(){var t=document.documentElement.getAttribute('data-theme');if(t==='dark')return true;if(t==='light')return false;
   return !!(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);}
 function setBase(){var dark=isDarkTheme();if(dark===baseDark)return;baseDark=dark;
@@ -1026,9 +1386,6 @@ map.on('style.load',function(){
     'circle-opacity':0.75,'circle-stroke-color':'#ffffff','circle-stroke-width':1,'circle-stroke-opacity':0.75}});
   map.addLayer({id:'chargers',type:'circle',source:'chargers',paint:{'circle-radius':['get','r'],'circle-color':['get','c'],
     'circle-stroke-color':'#ffffff','circle-stroke-width':1.5}});
-  if(!map.getSource('places'))map.addSource('places',{type:'geojson',data:PLF});
-  map.addLayer({id:'places',type:'circle',source:'places',paint:{'circle-radius':6,'circle-color':['get','c'],
-    'circle-stroke-color':'#ffffff','circle-stroke-width':1.5}});
   map.addLayer({id:'rings-center',type:'circle',source:'rings',filter:['==',['get','kind'],'center'],
     paint:{'circle-radius':5,'circle-color':'#ffffff','circle-stroke-color':'#111111','circle-stroke-width':2}});
   MAPOK=true;applyVis();drawMap();setRings();});
@@ -1051,14 +1408,13 @@ function chargerAt(pt){if(!MAPOK||!VIS.chargers||!map.getLayer('chargers'))retur
     if(d<bd){bd=d;best=ch;}});
   return best;}
 map.on('click',function(e){if(Date.now()-markerHit<400)return;
-  var pl=placeAt(e.point);if(pl){openAdd({lat:pl.lat,lng:pl.lon},{place:pl,name:pl.name});return;}
   var ch=chargerAt(e.point);if(ch){openAdd({lat:ch.lat,lng:ch.lon},ch);return;}
   openAdd(e.lngLat,null);});
-map.on('mousemove',function(e){var pl=placeAt(e.point),ch=pl||chargerAt(e.point);map.getCanvas().style.cursor=ch?'pointer':'';
+map.on('mousemove',function(e){var ch=chargerAt(e.point);map.getCanvas().style.cursor=ch?'pointer':'';
   if(!ch){if(TIP){TIP.remove();TIP=null;}return;}
   if(TIP&&TIP._ch===ch)return;if(TIP)TIP.remove();
   TIP=new maplibregl.Popup({closeButton:false,closeOnClick:false,className:'tip',offset:10}).setLngLat([ch.lon,ch.lat])
-    .setText(pl?pl.name+' · '+PLCAT[pl.cat].one+(pl.t.cuisine?' · '+pl.t.cuisine.replace(/_/g,' '):''):chLabel(ch)).addTo(map);TIP._ch=ch;});
+    .setText(chLabel(ch)).addTo(map);TIP._ch=ch;});
 map.on('mouseout',function(){if(TIP){TIP.remove();TIP=null;}});
 setBase();
 /* the add-stop popup; `ch` is set when it was opened from a charger dot, so the stop lands on it */
@@ -1558,6 +1914,8 @@ function crewChanged(){syncNames();T.stops.forEach(function(s){if(s.drv&&s.drv!=
   renderCrew();recompute();render();save();}
 SET.concat(['aAuto']).forEach(function(id){$(id).addEventListener('change',function(){recompute();render();save();});});
 $('aKey').addEventListener('change',save);$('aRem').addEventListener('change',save);
+$('gKey').addEventListener('change',function(){if(GMP&&window.google)GS.gerr='Reload the page to use a different Google key.';GMP=window.google?GMP:null;save();});$('gRem').addEventListener('change',save);
+gsInit();
 
 /* ---------------- persistence ---------------- */
 function snapshot(){var set={};SET.forEach(function(id){set[id]=$(id).value;});set.aAuto=$('aAuto').checked;set.crew=JSON.parse(JSON.stringify(CREW));
@@ -1576,8 +1934,10 @@ function restore(j){if(!j||!j.stops)throw new Error('bad');
   T.stops=j.stops;T.stops.forEach(tagsOf);SEQ=1+T.stops.reduce(function(a,s){return Math.max(a,s.id||0);},0);CACHE={};
   Object.keys(j.legs||{}).forEach(function(k){var l=j.legs[k];delete l.chargers;delete l.chargersErr;delete l._busy;CACHE[k]=l;});}
 function save(){try{var s=snapshot();localStorage.setItem(STORE,JSON.stringify(s));
-  if($('aRem').checked)localStorage.setItem(STORE+'.key',$('aKey').value);else localStorage.removeItem(STORE+'.key');}catch(e){}}
+  if($('aRem').checked)localStorage.setItem(STORE+'.key',$('aKey').value);else localStorage.removeItem(STORE+'.key');
+  if($('gRem').checked)localStorage.setItem(STORE+'.gkey',$('gKey').value);else localStorage.removeItem(STORE+'.gkey');}catch(e){}}
 function load(){try{var k=localStorage.getItem(STORE+'.key');if(k){$('aKey').value=k;$('aRem').checked=true;}
+  var gk=localStorage.getItem(STORE+'.gkey');if(gk){$('gKey').value=gk;$('gRem').checked=true;}
   var j=JSON.parse(localStorage.getItem(STORE)||'null');if(j){restore(j);return true;}}catch(e){}return false;}
 
 /* ---------------- boot ---------------- */
