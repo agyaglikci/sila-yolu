@@ -116,6 +116,11 @@ summary{cursor:pointer;font-weight:600}
 .lyr{padding:6px 9px;font-size:12px;display:flex;flex-direction:column;gap:3px;color:var(--ink)}
 .lyr label{display:flex;gap:5px;align-items:center;cursor:pointer;white-space:nowrap}
 .lbl,.hzicon{cursor:pointer}
+.syncst{font-size:12px;background:var(--chip);border-radius:8px;padding:5px 9px;margin:0 0 8px}
+.syncst button{padding:1px 7px;font-size:12px}.syncst a{color:var(--acc)}
+.strip{display:flex;gap:6px;align-items:baseline;padding:2px 0}.strip.on>a:first-child{font-weight:600}.strip a{color:var(--acc)}
+#setupBox{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:50;display:flex;align-items:center;justify-content:center;padding:16px}
+#setupBox .sbx{background:var(--panel);color:var(--ink);border-radius:12px;padding:16px;width:340px;max-width:100%;box-shadow:0 6px 24px rgba(0,0,0,.4)}
 /* the search bar over the map */
 #gs{position:absolute;top:10px;left:10px;z-index:5;width:390px;max-width:calc(100% - 20px);max-height:calc(100% - 20px);display:flex;flex-direction:column;gap:8px;pointer-events:none}
 #gs>*{pointer-events:auto}
@@ -177,6 +182,7 @@ summary{cursor:pointer;font-weight:600}
 <aside id="side">
   <h1>Sıla Yolu · map</h1>
   <div class="sub">Click the map: add the next stop, or see how far the car and the drivers can still go from there.</div>
+  <div id="syncSt" class="syncst" hidden></div>
   <div class="sum" id="sum"></div>
   <div class="row" style="margin:-2px 0 8px"><button id="bAuto" class="pri" title="Fix the remaining hazards one by one, placing stops the way you have placed yours so far">✨ Resolve the rest my way</button></div>
   <div id="autoBox" class="card auto" hidden></div>
@@ -217,6 +223,24 @@ summary{cursor:pointer;font-weight:600}
       <span>Google Maps API key</span><input class="w" id="gKey" type="password" placeholder="AIza…" autocomplete="off">
       <span>Remember the key in this browser</span><input id="gRem" type="checkbox">
     </div>
+  </details>
+
+  <details id="dSync">
+    <summary>Devices and sync</summary>
+    <div class="small mute" style="margin-top:6px">Keep trips in your GitHub account so every device sees the same plan. Each trip is encrypted in this browser before it leaves, and stored in a secret gist.
+      The trip's link carries the key to open it after the "#", which browsers never send to a server, so the gist on its own is unreadable. Anyone you give the link to can view the trip; saving changes needs your GitHub token.</div>
+    <div class="grid">
+      <span>GitHub token (Gists: read and write)</span><input class="w" id="ghTok" type="password" autocomplete="off" placeholder="github_pat_…">
+    </div>
+    <div class="row" style="margin-top:6px"><button id="ghSave">Save token and sync</button></div>
+    <div style="margin-top:10px;font-weight:600;font-size:12.5px">Trips on this device</div>
+    <div id="syncTrips" class="small"></div>
+    <div style="margin-top:10px;font-weight:600;font-size:12.5px">Set up another device</div>
+    <div class="small mute">Makes one link (and QR code) with your API keys, the GitHub token and your trip list, encrypted with a passphrase you choose. Type the passphrase on the other device; never put it in the same message as the link.</div>
+    <div class="row" style="margin-top:6px"><input id="setPass" type="password" autocomplete="new-password" placeholder="Passphrase (8+ characters)" style="flex:1;min-width:0"><button id="setMake">Make setup link</button></div>
+    <div id="setOut"></div>
+    <div style="margin-top:10px;font-weight:600;font-size:12.5px">Without GitHub</div>
+    <div class="row" style="margin-top:4px;flex-wrap:wrap"><button id="copyOne">Copy a link with a copy of this trip</button><span class="small mute">Not synced: the other device gets its own copy.</span></div>
   </details>
 
   <details id="dCrew">
@@ -1934,11 +1958,12 @@ function moveStop(from,to){var s=T.stops.splice(from,1)[0];T.stops.splice(to,0,s
   closePopup();ensureLegs();recompute();render();save();}
 $('bUndo').onclick=function(){if(T.stops.length){T.stops.pop();recompute();render();save();}};
 $('bClr').onclick=function(){clearRings();closePopup();};
-$('bNew').onclick=function(){if(!confirm('Remove every stop and start over?'))return;T.stops=[];recompute();render();save();};
+$('bNew').onclick=function(){if(!confirm('Remove every stop and start over?'+(SYNC.cur?' The current trip stays saved on GitHub; the new one gets its own link.':'')))return;
+  newTrip();T.stops=[];recompute();render();save();syncPaint();};
 $('bExp').onclick=function(){var b=new Blob([JSON.stringify(snapshot(),null,1)],{type:'application/json'}),a=document.createElement('a');
   a.href=URL.createObjectURL(b);a.download='sila-yolu-map.json';a.click();};
 $('bImp').onclick=function(){$('file').click();};
-$('file').onchange=function(){var f=this.files[0];if(!f)return;var rd=new FileReader();rd.onload=function(){try{restore(JSON.parse(rd.result));
+$('file').onchange=function(){var f=this.files[0];if(!f)return;var rd=new FileReader();rd.onload=function(){try{restore(JSON.parse(rd.result));newTrip();
   recompute();render();ensureLegs();save();}catch(e){alert('Not a map export.');}};rd.readAsText(f);};
 
 /* search by name */
@@ -1999,10 +2024,193 @@ function restore(j){if(!j||!j.stops)throw new Error('bad');
   Object.keys(j.legs||{}).forEach(function(k){var l=j.legs[k];delete l.chargers;delete l.chargersErr;delete l._busy;CACHE[k]=l;});}
 function save(){try{var s=snapshot();localStorage.setItem(STORE,JSON.stringify(s));
   if($('aRem').checked)localStorage.setItem(STORE+'.key',$('aKey').value);else localStorage.removeItem(STORE+'.key');
-  if($('gRem').checked)localStorage.setItem(STORE+'.gkey',$('gKey').value);else localStorage.removeItem(STORE+'.gkey');}catch(e){}}
+  if($('gRem').checked)localStorage.setItem(STORE+'.gkey',$('gKey').value);else localStorage.removeItem(STORE+'.gkey');}catch(e){}
+  if(typeof syncSoon==='function')syncSoon();}
 function load(){try{var k=localStorage.getItem(STORE+'.key');if(k){$('aKey').value=k;$('aRem').checked=true;}
   var gk=localStorage.getItem(STORE+'.gkey');if(gk){$('gKey').value=gk;$('gRem').checked=true;}
   var j=JSON.parse(localStorage.getItem(STORE)||'null');if(j){restore(j);return true;}}catch(e){}return false;}
+
+/* ---------------- devices and sync ----------------
+   A trip can live in a secret GitHub gist, encrypted in the browser (AES-GCM) with a key of its own.
+   The trip link is  …/sila-yolu/#trip=<gist id>,<trip key> : the key sits after the "#", so it never
+   reaches GitHub Pages or any server, and the gist alone is unreadable. Anyone with the link can view
+   the trip; saving changes needs a GitHub token with the Gists permission.
+   API keys and the token never go into a trip link. They move between devices in a separate setup
+   link, encrypted with a passphrase you choose and type on the other device (PBKDF2 + AES-GCM). */
+var SYNC={cur:null,base:null,lastH:'',tm:null,busy:false,dirty:false,ro:false,err:'',conflict:null,quiet:false};
+var GFILE='sila-yolu-trip.json';
+// what was last saved to or loaded from GitHub (its time there, and a hash of the trip), kept across reloads
+function hs(str){var h=5381;for(var i=0;i<str.length;i++)h=(h*33+str.charCodeAt(i))|0;return str.length+':'+(h>>>0);}
+function syncMark(at,str){SYNC.base=at;SYNC.lastH=str==null?'':hs(str);try{localStorage.setItem(STORE+'.syncst',JSON.stringify({base:SYNC.base,h:SYNC.lastH}));}catch(e){}}
+function b64u(b){var s='';b=new Uint8Array(b);for(var i=0;i<b.length;i++)s+=String.fromCharCode(b[i]);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
+function ub64(s){s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';var t=atob(s),b=new Uint8Array(t.length);for(var i=0;i<t.length;i++)b[i]=t.charCodeAt(i);return b;}
+function rnd(n){return crypto.getRandomValues(new Uint8Array(n));}
+function zip(str){return new Response(new Blob([str]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer();}
+function unzip(buf){return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();}
+function aes(raw){return crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt']);}
+function passKey(pass,salt){return crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveKey']).then(function(k){
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt:salt,iterations:310000,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);});}
+function seal(obj,keyP){var iv=rnd(12);return Promise.all([zip(JSON.stringify(obj)),keyP]).then(function(r){return crypto.subtle.encrypt({name:'AES-GCM',iv:iv},r[1],r[0]);})
+  .then(function(ct){var o=new Uint8Array(12+ct.byteLength);o.set(iv);o.set(new Uint8Array(ct),12);return b64u(o);});}
+function unseal(s,keyP){var b=ub64(s);return keyP.then(function(k){return crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},k,b.slice(12));}).then(unzip).then(JSON.parse);}
+
+function ghTok(){try{return (localStorage.getItem(STORE+'.gh')||'').trim();}catch(e){return '';}}
+function gh(method,path,body){var h={'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'};
+  if(ghTok())h.Authorization='Bearer '+ghTok();if(body)h['Content-Type']='application/json';
+  return fetch('https://api.github.com'+path,{method:method,headers:h,body:body?JSON.stringify(body):undefined,cache:'no-store'}).then(function(r){
+    if(!r.ok)throw new Error(r.status===401?'GitHub rejected the token':r.status===404?'GitHub can\'t find this trip (deleted, or the token can\'t see it)':
+      r.status===403||r.status===429?'GitHub rate limit or missing Gists permission':'GitHub '+r.status);return r.json();});}
+function gistRead(id){return gh('GET','/gists/'+id).then(function(g){var f=g.files&&g.files[GFILE];if(!f)throw new Error('that gist isn\'t a Sıla Yolu trip');
+  return (f.truncated?fetch(f.raw_url,{cache:'no-store'}).then(function(r){return r.text();}):Promise.resolve(f.content)).then(function(c){return {at:g.updated_at,c:JSON.parse(c)};});});}
+
+/* the list of trips this device knows: [{id,k,name,at}] */
+function tripsIdx(){try{return JSON.parse(localStorage.getItem(STORE+'.trips')||'[]');}catch(e){return [];}}
+function tripsSet(a){try{localStorage.setItem(STORE+'.trips',JSON.stringify(a));}catch(e){}}
+function tripName(){var a=T.stops[0],b=T.stops[T.stops.length-1];if(!a)return 'Empty trip';
+  var d=$('dep').value?new Date($('dep').value):null;
+  return (a.name||'Start').split(' · ')[0]+(b&&b!==a?' → '+(b.name||'').split(' · ')[0]:'')+(d&&!isNaN(d)?' ('+d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})+')':'');}
+function remember(cur){var a=tripsIdx().filter(function(x){return x.id!==cur.id;});a.unshift({id:cur.id,k:cur.k,name:tripName(),at:Date.now()});tripsSet(a.slice(0,30));}
+function setCur(cur){SYNC.cur=cur;try{if(cur)localStorage.setItem(STORE+'.cur',JSON.stringify(cur));else localStorage.removeItem(STORE+'.cur');}catch(e){}
+  var h=cur?'#trip='+cur.id+','+cur.k:'';if(location.hash!==h)history.replaceState(null,'',location.pathname+location.search+h);}
+function tripLink(cur){return location.origin+location.pathname+'#trip='+cur.id+','+cur.k;}
+// the trip as stored: everything but the per-leg weather and agent text, which are fetched again
+function tripData(){var s=snapshot();Object.keys(s.legs).forEach(function(k){delete s.legs[k].wx;delete s.legs[k].agent;});return s;}
+
+/* called from save(): push the trip a few seconds after the last change */
+function syncSoon(){if(SYNC.quiet)return;clearTimeout(SYNC.tm);
+  if(!ghTok()||!T.stops.length){syncPaint();return;}
+  SYNC.tm=setTimeout(syncPush,2500);}
+function syncPush(){if(SYNC.busy||SYNC.conflict){return;}
+  var data=tripData(),str=JSON.stringify(data);if(SYNC.cur&&hs(str)===SYNC.lastH){SYNC.dirty=false;syncPaint();return;}
+  SYNC.dirty=true;SYNC.busy=true;SYNC.err='';syncPaint();
+  var cur=SYNC.cur,k=cur?cur.k:b64u(rnd(16));
+  var body=function(enc){var f={};f[GFILE]={content:JSON.stringify({v:1,app:'sila-yolu',enc:enc})};return f;};
+  var p=seal(data,aes(ub64(k)));
+  (cur?gh('GET','/gists/'+cur.id).then(function(g){
+      if(SYNC.base&&g.updated_at!==SYNC.base){var e=new Error('conflict');e.conflict=true;throw e;}
+      return p.then(function(enc){return gh('PATCH','/gists/'+cur.id,{files:body(enc)});});})
+    :p.then(function(enc){return gh('POST','/gists',{description:'Sıla Yolu trip (encrypted)',public:false,files:body(enc)});}))
+  .then(function(g){SYNC.busy=false;syncMark(g.updated_at,str);SYNC.dirty=false;SYNC.ro=false;
+    if(!cur){cur={id:g.id,k:k};setCur(cur);}remember(cur);syncPaint();
+    if(JSON.stringify(tripData())!==str)syncSoon();})
+  .catch(function(e){SYNC.busy=false;if(e.conflict){SYNC.conflict=true;syncPaint();return;}SYNC.err=e.message||'failed';syncPaint();});}
+function syncFlush(){return new Promise(function(res){syncPush();var w=setInterval(function(){if(!SYNC.busy){clearInterval(w);res();}},200);});}
+/* fetch the current trip if another device changed it */
+function syncPull(force){var cur=SYNC.cur;if(!cur||SYNC.busy)return Promise.resolve();
+  return gistRead(cur.id).then(function(r){
+    if(r.at===SYNC.base&&!force){if(ghTok()&&hs(JSON.stringify(tripData()))!==SYNC.lastH)syncSoon();return;} // only this device changed it
+    return unseal(r.c.enc,aes(ub64(cur.k))).then(function(j){
+      var mine=JSON.stringify(tripData());
+      if(!force&&SYNC.base&&hs(mine)!==SYNC.lastH){SYNC.conflict=true;syncPaint();return;} // both changed: ask
+      applyTrip(j);syncMark(r.at,JSON.stringify(tripData()));SYNC.conflict=null;SYNC.err='';remember(cur);syncPaint();});})
+  .catch(function(e){SYNC.err=e.message||'failed';syncPaint();});}
+function applyTrip(j){SYNC.quiet=true;try{restore(j);recompute();render();ensureLegs();save();}finally{SYNC.quiet=false;}
+  var b=T.stops.map(function(s){return [s.lat,s.lon];});if(b.length)fitTo(b);}
+/* open a trip from its link: #trip=<id>,<key> */
+function openTrip(cur,quietly){
+  if(!quietly&&T.stops.length&&!SYNC.cur&&!(SYNC.cur&&SYNC.cur.id===cur.id))
+    return syncAsk('Open the trip from the link? The trip on this device isn\'t synced and will be replaced (use Export JSON first to keep it).',
+      'Open it','Keep mine',function(){openTrip(cur,true);},function(){setCur(SYNC.cur);});
+  if(SYNC.tm&&SYNC.cur&&SYNC.cur.id!==cur.id){clearTimeout(SYNC.tm);SYNC.tm=null;return syncFlush().then(function(){return openTrip(cur,true);});}
+  SYNC.err='';syncMsg('Opening the trip…');
+  return gistRead(cur.id).then(function(r){return unseal(r.c.enc,aes(ub64(cur.k))).then(function(j){
+      setCur(cur);applyTrip(j);syncMark(r.at,JSON.stringify(tripData()));SYNC.conflict=null;SYNC.ro=!ghTok();remember(cur);syncPaint();});})
+  .catch(function(e){SYNC.err=(e&&e.name==='OperationError')?'the link\'s key doesn\'t open this trip':(e.message||'failed');syncPaint();});}
+function newTrip(){setCur(null);syncMark(null,null);SYNC.conflict=null;SYNC.ro=false;}
+
+/* ---- the status line and the panel ---- */
+function syncMsg(t){var el=$('syncSt');if(el)el.innerHTML=t;}
+function syncPaint(){var c=SYNC.cur,t;
+  if(SYNC.conflict)t='<span class="warn">This trip changed on another device too.</span> <button data-y="theirs">Load theirs</button> <button data-y="mine">Keep mine</button>';
+  else if(SYNC.err)t='<span class="bad">Sync: '+esc(SYNC.err)+'</span> <button data-y="retry">Retry</button>';
+  else if(SYNC.busy)t='<span class="gspin"></span> Saving to GitHub…';
+  else if(c&&!ghTok())t='☁ Viewing a synced trip. <span class="mute">Changes stay on this device until you add a GitHub token (Devices and sync).</span>';
+  else if(c)t='☁ Synced'+(SYNC.dirty?' (saving soon)':'')+' · <a href="#" data-y="copy">copy trip link</a>';
+  else if(ghTok())t=T.stops.length?'<span class="gspin"></span> Saving to GitHub…':'☁ New trips sync once they have a stop.';
+  else t='';
+  var el=$('syncSt');if(el){el.innerHTML=t;el.hidden=!t;}
+  var L=$('syncTrips');if(L){var a=tripsIdx();
+    L.innerHTML=a.length?a.map(function(x){return '<div class="strip'+(c&&c.id===x.id?' on':'')+'"><a href="#" data-y="open" data-id="'+esc(x.id)+'">'+esc(x.name)+'</a>'+
+      ' <span class="mute small">'+new Date(x.at).toLocaleDateString('en-GB',{day:'numeric',month:'short'})+'</span>'+
+      ' <a href="#" class="small" data-y="forget" data-id="'+esc(x.id)+'" title="Remove from this list (the gist stays on GitHub)">✕</a></div>';}).join(''):'<span class="mute small">No synced trips on this device yet.</span>';}
+  var g=$('ghTok');if(g&&document.activeElement!==g)g.value=ghTok();}
+function syncAsk(text,yes,no,onYes,onNo){var el=$('syncSt');el.hidden=false;
+  el.innerHTML='<span class="warn">'+esc(text)+'</span> <button data-y="ask1">'+esc(yes)+'</button> <button data-y="ask0">'+esc(no)+'</button>';
+  SYNC.ask=[onYes,onNo];}
+function copyText(s,btn){var done=function(){if(btn){var o=btn.textContent;btn.textContent='Copied';setTimeout(function(){btn.textContent=o;},1500);}};
+  var show=function(){var el=$('syncSt');el.hidden=false;el.innerHTML='Copy this link: <input readonly id="cpBox" style="width:100%">';$('cpBox').value=s;$('cpBox').select();};
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(s).then(done,show);else show();}
+document.addEventListener('click',function(e){var a=e.target.closest('[data-y]');if(!a)return;var y=a.getAttribute('data-y');e.preventDefault();
+  if(y==='theirs'){SYNC.conflict=null;syncPull(true);}
+  else if(y==='mine'){SYNC.conflict=null;SYNC.base=null;syncPush();}
+  else if(y==='retry'){SYNC.err='';if(SYNC.cur&&!SYNC.lastH)openTrip(SYNC.cur,true);else syncPush();}
+  else if(y==='copy'&&SYNC.cur)copyText(tripLink(SYNC.cur),a);
+  else if(y==='ask1'||y==='ask0'){var f=SYNC.ask&&SYNC.ask[y==='ask1'?0:1];SYNC.ask=null;syncPaint();if(f)f();}
+  else if(y==='open'){var x=tripsIdx().filter(function(t){return t.id===a.getAttribute('data-id');})[0];if(x&&(!SYNC.cur||SYNC.cur.id!==x.id))openTrip({id:x.id,k:x.k},true);}
+  else if(y==='forget'){tripsSet(tripsIdx().filter(function(t){return t.id!==a.getAttribute('data-id');}));syncPaint();}});
+
+/* ---- setup link: API keys, GitHub token and the trip list, encrypted with a passphrase ---- */
+function makeSetup(){var pass=$('setPass').value;if(pass.length<8){$('setOut').innerHTML='<span class="bad small">Use a passphrase of at least 8 characters.</span>';return;}
+  var payload={a:($('aKey').value||'').trim(),g:($('gKey').value||'').trim(),gh:ghTok(),trips:tripsIdx(),cur:SYNC.cur};
+  var salt=rnd(16);
+  seal(payload,passKey(pass,salt)).then(function(enc){
+    var link=location.origin+location.pathname+'#setup='+b64u(salt)+'.'+enc;
+    $('setOut').innerHTML='<div class="small" style="margin:6px 0">Open this on the other device (scan the code, or send the link to yourself), then type the passphrase there.</div>'+
+      '<div id="setQr" style="background:#fff;padding:8px;display:inline-block;border-radius:6px"></div>'+
+      '<div class="row" style="margin-top:6px"><button id="setCopy">Copy setup link</button><span class="small mute">'+link.length+' characters</span></div>';
+    $('setCopy').onclick=function(){copyText(link,this);};
+    qrLib().then(function(){new QRCode($('setQr'),{text:link,width:220,height:220,correctLevel:QRCode.CorrectLevel.L});})
+      .catch(function(){$('setQr').outerHTML='<span class="small mute">(The QR code library didn\'t load; use the link.)</span>';});});}
+var QRP=null;
+function qrLib(){if(!QRP)QRP=new Promise(function(res,rej){var s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';
+  s.onload=res;s.onerror=function(){QRP=null;rej();};document.head.appendChild(s);});return QRP;}
+function setupPrompt(raw){var box=document.createElement('div');box.id='setupBox';
+  box.innerHTML='<div class="sbx"><b>Set up this device</b><div class="small mute" style="margin:6px 0">This link carries your API keys and trips, encrypted. Type the passphrase you chose on the other device.</div>'+
+    '<input id="supPass" type="password" autocomplete="off" placeholder="Passphrase" style="width:100%"><div id="supErr" class="small bad" style="min-height:16px;margin-top:4px"></div>'+
+    '<div class="row" style="justify-content:flex-end;margin-top:6px"><button id="supNo">Cancel</button><button class="pri" id="supOk">Unlock</button></div></div>';
+  document.body.appendChild(box);$('supPass').focus();
+  var close=function(){box.remove();history.replaceState(null,'',location.pathname+location.search+(SYNC.cur?'#trip='+SYNC.cur.id+','+SYNC.cur.k:''));};
+  $('supNo').onclick=close;
+  var go=function(){var parts=raw.split('.');$('supOk').disabled=true;$('supErr').textContent='Unlocking…';
+    unseal(parts[1],passKey($('supPass').value,ub64(parts[0]))).then(function(p){
+      if(p.a){$('aKey').value=p.a;$('aRem').checked=true;}if(p.g){$('gKey').value=p.g;$('gRem').checked=true;}
+      try{if(p.gh)localStorage.setItem(STORE+'.gh',p.gh);}catch(e){}
+      var have=tripsIdx(),ids={};have.forEach(function(x){ids[x.id]=1;});(p.trips||[]).forEach(function(x){if(!ids[x.id])have.push(x);});tripsSet(have);
+      save();box.remove();
+      if(p.cur)openTrip(p.cur,!T.stops.length||!!SYNC.cur);else{history.replaceState(null,'',location.pathname+location.search);syncPaint();}
+      syncMsg('✓ This device is set up: keys, GitHub token and '+have.length+' trip'+(have.length===1?'':'s')+'.');})
+    .catch(function(){$('supOk').disabled=false;$('supErr').textContent='That passphrase doesn\'t open this link.';});};
+  $('supOk').onclick=go;$('supPass').addEventListener('keydown',function(e){if(e.key==='Enter')go();if(e.key==='Escape')close();});}
+
+/* ---- a one-off copy of the trip in the link itself (no account; not synced) ---- */
+function copyLink(btn){var s=snapshot();s.legs={};
+  zip(JSON.stringify(s)).then(function(z){copyText(location.origin+location.pathname+'#t='+b64u(z),btn);});}
+function openCopy(raw){unzip(ub64(raw)).then(JSON.parse).then(function(j){
+    var go=function(){newTrip();applyTrip(j);syncSoon();syncMsg('Opened a copy of a trip'+(ghTok()?'; it will sync as a new trip.':'.'));};
+    if(T.stops.length&&!SYNC.cur)syncAsk('Open the trip copy from the link? The trip on this device isn\'t synced and will be replaced.','Open it','Keep mine',go,function(){history.replaceState(null,'',location.pathname);});
+    else go();})
+  .catch(function(){syncMsg('<span class="bad">That trip link is damaged.</span>');history.replaceState(null,'',location.pathname);});}
+
+/* ---- start-up and wiring ---- */
+function syncBoot(){
+  try{SYNC.cur=JSON.parse(localStorage.getItem(STORE+'.cur')||'null');var st=JSON.parse(localStorage.getItem(STORE+'.syncst')||'{}');SYNC.base=st.base||null;SYNC.lastH=st.h||'';}catch(e){}
+  var h=location.hash,m;
+  if((m=/^#setup=([\w-]+\.[\w-]+)$/.exec(h)))setupPrompt(m[1]);
+  else if((m=/^#trip=([0-9a-f]+),([\w-]+)$/.exec(h))){var cur={id:m[1],k:m[2]};
+    if(SYNC.cur&&SYNC.cur.id===cur.id)syncPull();else openTrip(cur,!T.stops.length||!!SYNC.cur);}
+  else if((m=/^#t=([\w-]+)$/.exec(h)))openCopy(m[1]);
+  else if(SYNC.cur){setCur(SYNC.cur);syncPull();}
+  syncPaint();
+  document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')syncPull();});
+  setInterval(function(){if(document.visibilityState==='visible')syncPull();},120000);
+  window.addEventListener('hashchange',function(){var m2=/^#trip=([0-9a-f]+),([\w-]+)$/.exec(location.hash);
+    if(m2&&(!SYNC.cur||SYNC.cur.id!==m2[1]))openTrip({id:m2[1],k:m2[2]},false);});
+  $('ghSave').onclick=function(){var v=$('ghTok').value.trim();try{if(v)localStorage.setItem(STORE+'.gh',v);else localStorage.removeItem(STORE+'.gh');}catch(e){}
+    if(!v){syncPaint();return;}
+    gh('GET','/gists?per_page=1').then(function(){SYNC.err='';SYNC.ro=false;if(SYNC.cur)syncPull().then(syncSoon);else syncSoon();syncPaint();})
+      .catch(function(e){SYNC.err=e.message;syncPaint();});};
+  $('setMake').onclick=makeSetup;
+  $('copyOne').onclick=function(){copyLink(this);};}
 
 /* ---------------- boot ---------------- */
 loadDS().then(function(){Object.keys(CACHE).forEach(function(k){var l=CACHE[k];if(l.status==='ok'&&!l.chargers&&!l._busy)attachChargers(l);});
@@ -2012,6 +2220,7 @@ if(load()){recompute();render();ensureLegs();
   var b=T.stops.map(function(s){return [s.lat,s.lon];});fitTo(b);}
 else{var tm=new Date();tm.setDate(tm.getDate()+1);tm.setHours(9,0,0,0);
   $('dep').value=new Date(tm.getTime()-tm.getTimezoneOffset()*6e4).toISOString().slice(0,16);render();}
+syncBoot();
 </script>
 </body>
 </html>

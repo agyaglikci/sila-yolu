@@ -6,4 +6,6 @@ Sleepiness is predicted on the Karolinska Sleepiness Scale with the three-proces
 
 Live at https://agyaglikci.github.io/sila-yolu/
 
+Trips can sync across devices through a secret GitHub gist, encrypted in the browser; the trip link carries its key after the `#`. API keys move between devices in a separate setup link encrypted with a passphrase. See "Devices and sync" in the page.
+
 It is a single static page (`index.html`) plus bundled fast-charger data (`chargers-eu.json`). There is no build step; GitHub Pages serves the `main` branch as is.
